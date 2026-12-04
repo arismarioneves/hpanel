@@ -11,6 +11,7 @@ namespace HPanel;
 final class Catalog
 {
     private const TTL = 3600;
+    private const ACCESS_TTL = 300;
 
     /** @param \Closure(): DataSource $source */
     public function __construct(private Session $session, private \Closure $source)
@@ -72,6 +73,51 @@ final class Catalog
             fn(): array => ($this->source)()->account($main['username'], $main['domain'], $orderId),
             $refresh
         );
+    }
+
+    /**
+     * Compartilhamento de conta (cache 5 min). Entrar ou sair de uma conta gerenciada (aqui ou no hPanel, que usa o
+     * mesmo token) troca a conta por trás do token: o restante do cache da sessão era da conta anterior e é descartado.
+     *
+     * @return array{value: array{managing:?string, accesses:list<array{id:int, email:string, services:int}>}, cachedAt: int}
+     */
+    public function accountAccess(bool $refresh = false): array
+    {
+        $before = $this->session->data()['cache']['access']['value'] ?? null;
+        $r = $this->session->cached('access', self::ACCESS_TTL, fn(): array => ($this->source)()->accountAccess(), $refresh);
+        if (is_array($before) && ($before['managing'] ?? null) !== $r['value']['managing']) {
+            $this->session->dropCache(['access']);
+        }
+        return $r;
+    }
+
+    /**
+     * Só acessos da listagem atual da Hostinger. Devolve o JWT novo emitido na troca (ver DataSource).
+     * @return array{token:string, exp:?int}|null
+     */
+    public function manageAccount(int $accessId): ?array
+    {
+        $ids = array_column($this->accountAccess(true)['value']['accesses'], 'id');
+        if (!in_array($accessId, $ids, true)) {
+            throw ApiError::notFound('Esse acesso não está disponível para esta conta.');
+        }
+        $token = ($this->source)()->manageAccount($accessId);
+        $this->session->dropCache();
+        return $token;
+    }
+
+    /**
+     * Só com o gerenciamento de outra conta ativo. Devolve o JWT novo emitido na troca.
+     * @return array{token:string, exp:?int}|null
+     */
+    public function exitManagedAccount(): ?array
+    {
+        if ($this->accountAccess(true)['value']['managing'] === null) {
+            throw ApiError::invalid('Você não está gerenciando outra conta.');
+        }
+        $token = ($this->source)()->exitManagedAccount();
+        $this->session->dropCache();
+        return $token;
     }
 
     private static function ref(int $orderId, array $site): array

@@ -7,6 +7,7 @@ import * as favs from '../favorites.js';
 import { clearRecent } from '../palette.js';
 import { toast } from '../toast.js';
 import { confirmDialog } from '../modal.js';
+import { exitButton, renderManagingBar, switchAccount, watchAccess } from '../managing.js';
 
 const state = $('#connState');
 
@@ -96,6 +97,41 @@ async function refresh() {
       : `Token válido por ${minutes} min · ${renewal}.`),
     h('div', { class: 'row' }, renewButton(viaExtension), connectLink('Trocar conta', false), logoutButton()));
 }
+
+// Contas compartilhadas: o bloco só aparece com acesso disponível ou com outra conta sendo gerenciada.
+const accessCard = $('#accessCard');
+const accessBody = $('#accessBody');
+
+function manageButton(access) {
+  const button = h('button', { type: 'button', class: 'btn btn-secondary btn-sm' }, 'Gerenciar serviços');
+  button.addEventListener('click', () => switchAccount(button, access.id));
+  return button;
+}
+
+function renderAccess(state) {
+  renderManagingBar(state);
+  if (state.managing) {
+    clear(accessBody).append(h('div', { class: 'conn' },
+      statusLine('dot-info', 'Gerenciando outra conta', `Você está gerenciando os serviços de ${state.managing}. Saia para voltar à sua conta.`),
+      h('div', { class: 'row' }, exitButton())));
+    accessCard.hidden = false;
+    return;
+  }
+  if (!state.accesses.length) {
+    accessCard.hidden = true;
+    return;
+  }
+  clear(accessBody).append(
+    h('p', { class: 'hint' }, 'Contas Hostinger que deram a você acesso aos serviços delas. Ao gerenciar uma, o painel passa a mostrar os servidores dela até você sair.'),
+    h('ul', { class: 'access-list' }, state.accesses.map((access) => h('li', { class: 'access' },
+      h('span', { class: 'access-info' },
+        h('strong', {}, access.email),
+        h('span', { class: 'muted small' }, `${access.services} ${access.services === 1 ? 'serviço' : 'serviços'}`)),
+      manageButton(access)))));
+  accessCard.hidden = false;
+}
+
+watchAccess(renderAccess);
 
 // Tema: claro / escuro / sistema.
 const radios = $$('input[name="theme"]');

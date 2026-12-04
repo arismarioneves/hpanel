@@ -90,6 +90,17 @@ final class DemoSourceTest extends TestCase
         self::assertSame([], $demo->cronJobs('u900004', 'cafe.example', 900004));
     }
 
+    public function testDemoListsSharedAccountsWithExampleEmails(): void
+    {
+        $access = (new DemoSource())->accountAccess();
+        self::assertNull($access['managing']);
+        self::assertNotEmpty($access['accesses']);
+        foreach ($access['accesses'] as $a) {
+            self::assertStringEndsWith('.example', $a['email']);
+            self::assertGreaterThan(0, $a['services']);
+        }
+    }
+
     public function testUnknownServerIsNotFound(): void
     {
         $this->expectExceptionObject(ApiError::notFound('Servidor não encontrado nesta conta.'));
@@ -148,6 +159,8 @@ final class DemoSourceTest extends TestCase
         yield 'run cron' => [static fn(DemoSource $d) => $d->runCronJob('u900001', 'aurora.example', 900001, 'DemoCron01')];
         yield 'create website' => [static fn(DemoSource $d) => $d->createWebsite(900001, 'marca-nova.example')];
         yield 'save dns' => [static fn(DemoSource $d) => $d->saveDnsRecords('aurora.example', 'www', 'A', 3600, ['203.0.113.10'], false)];
+        yield 'manage account' => [static fn(DemoSource $d) => $d->manageAccount(700001)];
+        yield 'exit managed account' => [static fn(DemoSource $d) => $d->exitManagedAccount()];
         yield 'delete dns' => [static fn(DemoSource $d) => $d->deleteDnsRecords('aurora.example', 'www', 'A')];
     }
 

@@ -1,11 +1,13 @@
 // Service worker: entrega o token da sessão do hPanel deste navegador aos painéis HPanel autorizados.
-// O login acontece só no site da Hostinger, numa janela própria; a renovação também roda no navegador, para que
-// o painel e o hPanel usem sempre o mesmo token (o refresh troca o token e invalida o anterior).
+// O login acontece só no site da Hostinger, numa janela própria; a renovação e a troca de conta compartilhada
+// também rodam no navegador, para que o painel e o hPanel usem sempre o mesmo token (as duas trocam o token e
+// invalidam o anterior).
 
 import { HOSTINGER_PATTERNS, HPANEL, HPANEL_PATTERN, describeJwtCookies, isSessionCookie, isUsable, originPattern, panelPatterns, readSession, renewIn } from './hostinger.js';
 
 const REFRESH_URL = `${HPANEL}api/auth/api/external/v1/auth/refresh`;
-const REFRESH_HEADERS = { accept: 'application/json;charset=utf-8', 'content-type': 'application/json' };
+const ACCESS_URL = `${HPANEL}api/auth/api/external/v1/access`;
+const POST_HEADERS = { accept: 'application/json;charset=utf-8', 'content-type': 'application/json' };
 const FRESH_SECONDS = 15 * 60; // com mais prazo que isso (renewIn), o token é entregue como está, sem renovar
 const TAB_TIMEOUT_MS = 45000;
 const SCRIPT_ID = 'hpanel-panel';
@@ -46,10 +48,11 @@ chrome.permissions.onAdded.addListener(async ({ origins = [] }) => {
   for (const tab of await chrome.tabs.query({ url: added })) chrome.tabs.reload(tab.id).catch(() => {});
 });
 
-// ---- Renovação no navegador ----
+// ---- POST com a sessão do navegador (renovação e troca de conta) ----
+// A Hostinger responde gravando os cookies novos; o navegador os guarda e cookies.onChanged os repassa aos painéis.
 
-async function refreshHere() {
-  const res = await fetch(REFRESH_URL, { method: 'POST', credentials: 'include', headers: REFRESH_HEADERS, body: '' });
+async function postHere(url) {
+  const res = await fetch(url, { method: 'POST', credentials: 'include', headers: POST_HEADERS, body: '' });
   return res.ok;
 }
 
@@ -66,22 +69,24 @@ function waitComplete(tabId) {
   });
 }
 
-/** Refresh rodado dentro de uma aba do hPanel: a já aberta, ou uma inativa aberta e fechada só para isso. */
-async function refreshInTab() {
+/** POST rodado dentro de uma aba do hPanel: a já aberta, ou uma inativa aberta e fechada só para isso. */
+async function postInTab(url) {
   const [open] = await chrome.tabs.query({ url: HPANEL_PATTERN, status: 'complete' });
   const tab = open ?? await chrome.tabs.create({ url: HPANEL, active: false });
   try {
     if (!open) await waitComplete(tab.id);
     const [res] = await chrome.scripting.executeScript({
       target: { tabId: tab.id },
-      args: [REFRESH_URL, REFRESH_HEADERS],
-      func: async (url, headers) => (await fetch(url, { method: 'POST', credentials: 'include', headers, body: '' })).ok,
+      args: [url, POST_HEADERS],
+      func: async (target, headers) => (await fetch(target, { method: 'POST', credentials: 'include', headers, body: '' })).ok,
     });
     return res?.result === true;
   } finally {
     if (!open) chrome.tabs.remove(tab.id).catch(() => {});
   }
 }
+
+// ---- Renovação no navegador ----
 
 const renewed = (before, after) => after && (after.token !== before.token || renewIn(after) > renewIn(before));
 
@@ -93,9 +98,9 @@ async function currentSession() {
   const before = await readSession();
   if (!before) return null;
   if (renewIn(before) > FRESH_SECONDS) return before;
-  for (const attempt of [refreshHere, refreshInTab]) {
+  for (const attempt of [postHere, postInTab]) {
     try {
-      if (await attempt()) {
+      if (await attempt(REFRESH_URL)) {
         const after = await readSession();
         if (renewed(before, after)) return after;
       }
@@ -108,6 +113,29 @@ async function currentSession() {
 
 let renewing = null;
 const sessionOnce = () => (renewing ??= currentSession().finally(() => { renewing = null; }));
+
+// ---- Troca de conta compartilhada ----
+
+/**
+ * Entra no gerenciamento do acesso `accessId` (ou, com null, volta para a própria conta) com a sessão deste
+ * navegador e devolve a sessão nova (`{token, expiresAt}`) que a Hostinger gravou nos cookies.
+ */
+async function switchAccount(accessId) {
+  if (accessId !== null && !(Number.isSafeInteger(accessId) && accessId > 0)) throw failure('invalid_input', 'Acesso inválido.');
+  if (!(await readSession())) throw failure('login_required', 'Entre no hPanel neste navegador para continuar.');
+  const url = accessId === null ? `${ACCESS_URL}/exit-impersonation` : `${ACCESS_URL}/${accessId}/impersonate`;
+  for (const attempt of [postHere, postInTab]) {
+    try {
+      if (await attempt(url)) {
+        log('troca de conta concluída', accessId === null ? 'saída' : 'entrada');
+        return readSession();
+      }
+    } catch {
+      // tenta o próximo caminho
+    }
+  }
+  throw failure('upstream_unavailable', 'A Hostinger não concluiu a troca de conta. Tente novamente.');
+}
 
 // ---- Login na janela da Hostinger ----
 // O estado fica em storage.session: o service worker pode ser encerrado enquanto o usuário faz login.
@@ -186,6 +214,9 @@ const handlers = {
   async renew() {
     return (await sessionOnce()) ?? { token: null };
   },
+  async switchAccount(sender, msg) {
+    return (await switchAccount(msg.accessId ?? null)) ?? { token: null };
+  },
   // Consultado pela página a cada poucos segundos enquanto espera o login: não depende de eventos do navegador.
   async loginStatus() {
     const session = await readSession();
@@ -215,7 +246,7 @@ chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
   chrome.permissions.contains({ origins: [originPattern(sender.origin)] })
     .then((allowed) => {
       if (!allowed) throw failure('not_authorized', 'Este painel não está autorizado na extensão.');
-      return handlers[msg.cmd](sender);
+      return handlers[msg.cmd](sender, msg);
     })
     .then(sendResponse, (e) => {
       log('erro em', msg.cmd, e.code || '', e.message || String(e));

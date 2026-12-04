@@ -243,4 +243,21 @@ final class HostingerAuthTest extends TestCase
         $this->expectExceptionObject(ApiError::notConnected());
         (new HostingerAuth(new FakeTransport([])))->adopt($session, TestJwt::make($this->now + 3600));
     }
+
+    public function testReplaceStoresTheSwitchTokenWithItsValidityWithoutTouchingHowTheSessionIsRenewed(): void
+    {
+        $session = $this->sessionWith(TestJwt::make($this->now + 600), ['tokenExp' => $this->now + 900]);
+        $new = TestJwt::make($this->now + 3600);
+        $auth = new HostingerAuth(new FakeTransport([]));
+
+        $auth->replace($session, $new, $this->now + 86400);
+        $data = $session->reload();
+        self::assertSame($new, $data['token']);
+        self::assertSame($this->now + 86400, HostingerAuth::expiresAt($data));
+        self::assertFalse(HostingerAuth::viaExtension($data));
+        self::assertSame('g', $data['gaid']);
+
+        $auth->replace($session, $new, null);
+        self::assertSame($this->now + 3600, HostingerAuth::expiresAt($session->reload()), 'sem jwt_exp, vale o exp do JWT novo');
+    }
 }

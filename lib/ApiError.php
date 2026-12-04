@@ -30,6 +30,11 @@ final class ApiError extends \RuntimeException
         return new self('renewed_by_extension', 'Esta conexão é renovada pela extensão do navegador, junto com o seu login no hPanel.', 409);
     }
 
+    public static function switchedByExtension(): self
+    {
+        return new self('switched_by_extension', 'Com a conexão pela extensão, a troca de conta é feita pelo navegador. Atualize a extensão HPanel Conector.', 409);
+    }
+
     public static function upstream(): self
     {
         return new self('upstream_unavailable', 'A Hostinger não respondeu. Tente novamente em instantes.', 502);
