@@ -42,12 +42,11 @@ final class SessionStore
 
     public function save(string $sid, array $data, int $now): void
     {
-        $token = $data['token'] ?? null;
         $env = [
             'v' => 1,
             'touched' => $now,
             // Demo não tem token: exp = último uso, então o GC a remove após 24 h parada.
-            'exp' => is_string($token) ? Jwt::expiry($token) : (($data['demo'] ?? false) === true ? $now : null),
+            'exp' => is_string($data['token'] ?? null) ? HostingerAuth::expiresAt($data) : (($data['demo'] ?? false) === true ? $now : null),
             'data' => Crypto::seal(
                 json_encode($data, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES | JSON_THROW_ON_ERROR),
                 Crypto::key($sid, $this->secret)

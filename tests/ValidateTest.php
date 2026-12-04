@@ -232,6 +232,21 @@ final class ValidateTest extends TestCase
         self::assertSame(' Senha #1 ', Validate::dbPassword(' Senha #1 '));
     }
 
+    public function testTokenExpiryIsOptionalAndRejectsNonTimestamps(): void
+    {
+        $now = 2_000_000_000;
+        self::assertNull(Validate::tokenExpiry(null, $now));
+        self::assertSame($now + 86400, Validate::tokenExpiry($now + 86400, $now));
+        foreach ([(string) ($now + 60), 1.5, 0, -1, $now + 11 * 365 * 86400, true] as $v) {
+            try {
+                Validate::tokenExpiry($v, $now);
+                self::fail('aceitou ' . var_export($v, true));
+            } catch (ApiError $e) {
+                self::assertSame('invalid_input', $e->errorCode);
+            }
+        }
+    }
+
     public function testJwtTrimsAndRejectsNonTokens(): void
     {
         $t = TestJwt::make(2000000000);
