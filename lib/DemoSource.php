@@ -21,7 +21,8 @@ final class DemoSource implements DataSource
 
     private array $fx;
 
-    public function __construct()
+    /** @param int $typingDelayMs pausa entre os trechos da resposta fictícia do assistente (simula a digitação) */
+    public function __construct(private int $typingDelayMs = 0)
     {
         $json = file_get_contents(__DIR__ . '/demo/fixtures.json');
         $this->fx = json_decode($json === false ? '' : $json, true, 512, JSON_THROW_ON_ERROR);
@@ -217,6 +218,33 @@ final class DemoSource implements DataSource
     public function deleteDnsRecords(string $domain, string $name, string $type): void
     {
         throw self::blocked();
+    }
+
+    /** Resposta fictícia, em trechos de poucas palavras como a de verdade; nada vai para a Hostinger. */
+    public function assistant(string $message, ?string $domain, callable $onEvent): void
+    {
+        $reply = $this->fx['assistant'];
+        $text = str_replace('{contexto}', $domain === null ? 'a sua conta' : "**{$domain}**", $reply['text']);
+        foreach ($reply['progress'] as $label) {
+            $onEvent(['type' => 'progress', 'label' => $label]);
+            $this->pause(4);
+        }
+        foreach ($reply['tools'] as $tool) {
+            $onEvent(['type' => 'tool', 'name' => $tool]);
+        }
+        $words = preg_split('/(?<=\s)(?=\S)/u', $text) ?: [$text];
+        foreach (array_chunk($words, 3) as $i => $chunk) {
+            $onEvent(['type' => 'text', 'text' => implode('', $chunk), 'reset' => $i === 0]);
+            $this->pause(1);
+        }
+        $onEvent(['type' => 'done', 'text' => $text, 'handoff' => false]);
+    }
+
+    private function pause(int $steps): void
+    {
+        if ($this->typingDelayMs > 0) {
+            usleep($steps * $this->typingDelayMs * 1000);
+        }
     }
 
     public static function blocked(): ApiError

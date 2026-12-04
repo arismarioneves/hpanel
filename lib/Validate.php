@@ -244,6 +244,20 @@ final class Validate
         return $items;
     }
 
+    public const ASSISTANT_MAX = 2000;
+
+    /** Pergunta ao assistente de IA: texto livre de até ASSISTANT_MAX caracteres; quebras de linha valem. */
+    public static function assistantMessage(mixed $v): string
+    {
+        $m = is_string($v) ? trim(str_replace(["\r\n", "\r"], "\n", $v)) : '';
+        $ok = $m !== '' && mb_check_encoding($m, 'UTF-8') && mb_strlen($m) <= self::ASSISTANT_MAX
+            && preg_match('/[\x00-\x08\x0B-\x1F\x7F]/', $m) === 0;
+        if ($ok) {
+            return $m;
+        }
+        throw ApiError::invalid('Escreva uma pergunta de até ' . self::ASSISTANT_MAX . ' caracteres.');
+    }
+
     public static function jwt(mixed $v): string
     {
         $t = is_string($v) ? trim($v) : '';

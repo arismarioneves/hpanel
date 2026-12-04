@@ -67,7 +67,7 @@ final class Context
             return $this->source;
         }
         if ($this->isDemo()) {
-            return $this->source = new DemoSource();
+            return $this->source = new DemoSource(typingDelayMs: 40);
         }
         $token = $this->freshToken();
         $data = $this->session->data() ?? throw ApiError::notConnected();

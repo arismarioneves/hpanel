@@ -489,4 +489,93 @@ Deployment finished"]])]);
             json_decode($http->calls[0]['body'], true),
         );
     }
+
+    /** @return list<array> eventos emitidos por assistant() */
+    private static function ask(FakeTransport $http, ?string $domain, ?array &$events = []): array
+    {
+        $events = [];
+        (new HostingerSource($http, 'TOKEN', 'GA'))->assistant('Meu site caiu?', $domain, static function (array $e) use (&$events): void {
+            $events[] = $e;
+        });
+        return $events;
+    }
+
+    public function testAssistantSendsQuestionWithSiteContextAndNormalizesTheStream(): void
+    {
+        $sse = "event: started\ndata: {}\n\n"
+            . ": keep-alive\n\n"
+            . "event: progress\ndata: {\"stage\":\"understanding_request\"}\n\n"
+            . "event: progress\ndata: {\"stage\":\"outra\",\"label\":\"Consultando o site\"}\n\n"
+            . "event: progress\ndata: {\"stage\":\"desconhecida\"}\n\n"
+            . "event: visual\ndata: {\"visual\":{\"name\":\"toolCall\",\"payload\":{\"tool\":\"get_website\"}}}\n\n"
+            . "event: text\ndata: {\"text\":\"Rascunho\",\"attempt_id\":\"a1\"}\n\n"
+            . "event: text\r\ndata: {\"text\":\"Olá, \",\"attempt_id\":\"a2\"}\r\n\r\n"
+            . "event: text\ndata: {\"text\":\"tudo certo.\",\"attempt_id\":\"a2\"}\n\n"
+            . "event: completed\ndata: {\"message\":{\"content\":\"Olá, tudo certo.\"},\"handoff\":false}\n\n"
+            . "event: text\ndata: {\"text\":\"depois do fim\"}\n\n";
+        // Pedaços de 7 bytes: eventos, `\r\n` e caracteres UTF-8 partidos entre leituras.
+        $http = new FakeTransport([['status' => 200, 'chunks' => str_split($sse, 7)]]);
+
+        self::assertSame([
+            ['type' => 'progress', 'label' => 'Entendendo a pergunta'],
+            ['type' => 'progress', 'label' => 'Consultando o site'],
+            ['type' => 'tool', 'name' => 'get_website'],
+            ['type' => 'text', 'text' => 'Rascunho', 'reset' => true],
+            ['type' => 'text', 'text' => 'Olá, ', 'reset' => true],
+            ['type' => 'text', 'text' => 'tudo certo.', 'reset' => false],
+            ['type' => 'done', 'text' => 'Olá, tudo certo.', 'handoff' => false],
+        ], self::ask($http, 'loja.com'));
+
+        $call = $http->calls[0];
+        self::assertSame('POST', $call['method']);
+        self::assertSame('https://hpanel.hostinger.com/api/message-hub/api/v2/jwt/conversation', $call['url']);
+        self::assertSame('jwt=TOKEN; language=pt_BR', $call['cookie']);
+        self::assertContains('accept: text/event-stream', $call['headers']);
+        self::assertContains('x-widget-language: pt_BR', $call['headers']);
+        $body = json_decode($call['body'], true);
+        self::assertSame('Meu site caiu?', $body['message']);
+        self::assertSame('https://hpanel.hostinger.com/websites/loja.com', $body['current_url']);
+        self::assertMatchesRegularExpression('/^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/', $body['request_id']);
+    }
+
+    public function testAssistantWithoutSiteUsesPanelRootAndReportsHandoff(): void
+    {
+        $sse = "event: completed\ndata: {\"message\":{},\"handoff\":true}\n\n";
+        $http = new FakeTransport([['status' => 200, 'body' => $sse]]);
+
+        self::assertSame([['type' => 'done', 'text' => null, 'handoff' => true]], self::ask($http, null));
+        self::assertSame('https://hpanel.hostinger.com/', json_decode($http->calls[0]['body'], true)['current_url']);
+    }
+
+    public function testAssistantUpstreamFailures(): void
+    {
+        $cases = [
+            'session_expired' => ['status' => 401, 'body' => '{"message":"Unauthenticated"}'],
+            'upstream_unavailable' => ['status' => 403, 'body' => '<html>cloudflare</html>'],
+        ];
+        foreach ($cases as $code => $resp) {
+            $events = [];
+            try {
+                self::ask(new FakeTransport([$resp]), 'loja.com', $events);
+                self::fail('esperava ApiError');
+            } catch (ApiError $e) {
+                self::assertSame($code, $e->errorCode);
+                self::assertSame([], $events);
+            }
+        }
+    }
+
+    public function testAssistantStreamThatEndsWithoutCompletedIsUpstreamAfterPartialText(): void
+    {
+        $sse = "event: text\ndata: {\"text\":\"Começando\"}\n\nevent: error\ndata: {\"message\":\"detalhe interno\"}\n\n";
+        $events = [];
+        try {
+            self::ask(new FakeTransport([['status' => 200, 'body' => $sse]]), null, $events);
+            self::fail('esperava ApiError');
+        } catch (ApiError $e) {
+            self::assertSame('upstream_unavailable', $e->errorCode);
+            self::assertStringNotContainsString('interno', $e->getMessage());
+        }
+        self::assertSame([['type' => 'text', 'text' => 'Começando', 'reset' => false]], $events);
+    }
 }

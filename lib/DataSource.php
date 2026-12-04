@@ -115,4 +115,14 @@ interface DataSource
 
     /** Remove o conjunto `name`+`type` inteiro. */
     public function deleteDnsRecords(string $domain, string $name, string $type): void;
+
+    /**
+     * Pergunta ao assistente de IA da Hostinger (Kodee), no contexto do site `domain` (null = conta inteira).
+     * `onEvent` recebe a resposta conforme ela chega:
+     * `{type:'progress', label}` (etapa), `{type:'tool', name}` (ferramenta consultada),
+     * `{type:'text', text, reset}` (trecho da resposta; `reset` descarta o texto anterior) e, por último,
+     * `{type:'done', text:?string, handoff:bool}` (`text` = resposta completa; `handoff` = passou para atendimento humano).
+     * @param callable(array): void $onEvent
+     */
+    public function assistant(string $message, ?string $domain, callable $onEvent): void;
 }

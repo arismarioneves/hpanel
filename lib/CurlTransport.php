@@ -6,6 +6,9 @@ namespace HPanel;
 
 final class CurlTransport implements HttpTransport
 {
+    /** Teto de uma resposta lida aos pedaços (o assistente de IA pode levar mais de um minuto). */
+    private const STREAM_TIMEOUT = 180;
+
     public function send(string $method, string $url, array $headers, string $cookie, ?string $body): array
     {
         $cookies = [];
@@ -41,5 +44,38 @@ final class CurlTransport implements HttpTransport
             return ['status' => 0, 'body' => null, 'cookies' => []];
         }
         return ['status' => $status, 'body' => (string) $response, 'cookies' => $cookies];
+    }
+
+    public function stream(string $method, string $url, array $headers, string $cookie, string $body, callable $onChunk): int
+    {
+        $ch = curl_init();
+        curl_setopt_array($ch, [
+            CURLOPT_URL => $url,
+            CURLOPT_HTTPHEADER => $headers,
+            CURLOPT_COOKIE => $cookie,
+            CURLOPT_CUSTOMREQUEST => $method,
+            CURLOPT_POSTFIELDS => $body,
+            CURLOPT_SSL_VERIFYPEER => true,
+            CURLOPT_SSL_VERIFYHOST => 2,
+            CURLOPT_CONNECTTIMEOUT => 10,
+            CURLOPT_TIMEOUT => self::STREAM_TIMEOUT,
+            CURLOPT_WRITEFUNCTION => static function ($ch, string $chunk) use ($onChunk): int {
+                $status = (int) curl_getinfo($ch, CURLINFO_HTTP_CODE);
+                if ($status >= 200 && $status < 300) {
+                    $onChunk($chunk);
+                }
+                return strlen($chunk);
+            },
+        ]);
+        $ok = curl_exec($ch);
+        $status = (int) curl_getinfo($ch, CURLINFO_HTTP_CODE);
+        $error = curl_error($ch);
+        curl_close($ch);
+
+        if ($ok === false || $error !== '') {
+            error_log('HPanel transporte: ' . $error);
+            return 0;
+        }
+        return $status;
     }
 }

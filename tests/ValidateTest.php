@@ -295,4 +295,18 @@ final class ValidateTest extends TestCase
             }
         }
     }
+
+    public function testAssistantMessageKeepsLineBreaksAndRejectsEmptyLongOrControlCharacters(): void
+    {
+        self::assertSame("Meu site caiu.\nO que faço?", Validate::assistantMessage("  Meu site caiu.\r\nO que faço?  "));
+        self::assertSame(str_repeat('é', 2000), Validate::assistantMessage(str_repeat('é', 2000)));
+        foreach (['', "  \n ", null, ['oi'], str_repeat('a', 2001), "o\x00i", "oi\x1B[31m", "\xC3\x28"] as $bad) {
+            try {
+                Validate::assistantMessage($bad);
+                self::fail('esperava ApiError');
+            } catch (ApiError $e) {
+                self::assertSame('invalid_input', $e->errorCode);
+            }
+        }
+    }
 }

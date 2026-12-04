@@ -1096,5 +1096,16 @@
         }
       ]
     }
+  },
+  "assistant": {
+    "progress": [
+      "Entendendo a pergunta",
+      "Buscando a melhor solução"
+    ],
+    "tools": [
+      "get_website_details",
+      "get_resource_usage"
+    ],
+    "text": "Esta é uma **resposta de demonstração**: nenhuma pergunta vai para a Hostinger no modo demo.\n\nSobre {contexto}, eu começaria por:\n\n1. **Uso de recursos** — na *Visão geral* do servidor, veja se CPU, memória ou PHP workers bateram no limite do plano.\n2. **Versão do PHP** — use a mais nova que o site suporta (botão de PHP na linha do domínio).\n3. **Cache** — no WordPress, ative o plugin `LiteSpeed Cache`.\n\nPara medir o tempo de resposta pelo terminal:\n\n```\ncurl -o /dev/null -s -w '%{time_total}\\n' https://seu-site.example\n```\n\nMais dicas na [central de ajuda da Hostinger](https://support.hostinger.com/)."
   }
 }

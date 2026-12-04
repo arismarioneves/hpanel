@@ -64,27 +64,85 @@ final class Http
         header('Cache-Control: no-store');
 
         [$status, $payload] = self::run(static function () use ($methods, $handler, $refreshToken): mixed {
-            $request = Request::fromGlobals();
-            if (!in_array($request->method, $methods, true)) {
-                throw ApiError::methodNotAllowed();
-            }
-            if ($request->method !== 'GET') {
-                self::checkCsrf($_SERVER);
-            }
-            $ctx = App::context();
-            if ($refreshToken && $ctx->session->isConnected() && !$ctx->isDemo()) {
-                try {
-                    // Renovação oportunista: toda chamada autenticada mantém o token vivo.
-                    $ctx->freshToken();
-                } catch (ApiError) {
-                    // O handler relança o erro se de fato precisar da Hostinger.
-                }
-            }
-            return $handler($request, $ctx);
+            return $handler(...self::prepare($methods, $refreshToken));
         });
 
         http_response_code($status);
         echo json_encode($payload, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
         exit;
+    }
+
+    /**
+     * Resposta em NDJSON (um evento JSON por linha), enviada à medida que o handler chama `emit`.
+     * Erro antes do primeiro evento sai no envelope de sempre, com o status HTTP do erro;
+     * depois dele, como último evento: `{type:"error", code, message}`.
+     *
+     * @param list<string> $methods
+     * @param callable(Request, Context, \Closure(array): void): void $handler
+     */
+    public static function stream(array $methods, callable $handler): never
+    {
+        self::securityHeaders();
+        header('Cache-Control: no-store');
+        // A resposta dura o quanto o upstream levar; o próprio transporte tem teto de tempo.
+        set_time_limit(0);
+        ini_set('zlib.output_compression', '0');
+
+        $started = false;
+        $emit = static function (array $event) use (&$started): void {
+            if (!$started) {
+                $started = true;
+                header('Content-Type: application/x-ndjson; charset=utf-8');
+                header('X-Accel-Buffering: no');
+                while (ob_get_level() > 0) {
+                    ob_end_flush();
+                }
+            }
+            echo json_encode($event, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES), "\n";
+            flush();
+        };
+
+        [$status, $payload] = self::run(static function () use ($methods, $handler, $emit): mixed {
+            [$request, $ctx] = self::prepare($methods, true);
+            $handler($request, $ctx, $emit);
+            return null;
+        });
+
+        if ($started) {
+            if (!$payload['ok']) {
+                $emit(['type' => 'error', 'code' => $payload['code'], 'message' => $payload['message']]);
+            }
+        } else {
+            header('Content-Type: application/json; charset=utf-8');
+            http_response_code($status);
+            echo json_encode($payload, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
+        }
+        exit;
+    }
+
+    /**
+     * Método permitido, CSRF nas mutações e renovação oportunista do token.
+     * @param list<string> $methods
+     * @return array{0: Request, 1: Context}
+     */
+    private static function prepare(array $methods, bool $refreshToken): array
+    {
+        $request = Request::fromGlobals();
+        if (!in_array($request->method, $methods, true)) {
+            throw ApiError::methodNotAllowed();
+        }
+        if ($request->method !== 'GET') {
+            self::checkCsrf($_SERVER);
+        }
+        $ctx = App::context();
+        if ($refreshToken && $ctx->session->isConnected() && !$ctx->isDemo()) {
+            try {
+                // Renovação oportunista: toda chamada autenticada mantém o token vivo.
+                $ctx->freshToken();
+            } catch (ApiError) {
+                // O handler relança o erro se de fato precisar da Hostinger.
+            }
+        }
+        return [$request, $ctx];
     }
 }

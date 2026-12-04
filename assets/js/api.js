@@ -31,22 +31,25 @@ function tabStorage() {
   try { return sessionStorage; } catch { return null; }
 }
 
-async function request(method, path, params, retried = false) {
+async function send(method, path, params, signal) {
   let url = `api/${path}`;
-  const init = { method, credentials: 'same-origin', headers: { Accept: 'application/json' } };
+  const init = { method, credentials: 'same-origin', headers: { Accept: 'application/json' }, signal };
   if (method === 'GET' && params) url += `?${new URLSearchParams(params)}`;
   if (method === 'POST') {
     init.headers['Content-Type'] = 'application/json';
     init.headers['X-HPanel'] = '1';
     init.body = JSON.stringify(params || {});
   }
-
-  let res;
   try {
-    res = await fetch(url, init);
-  } catch {
+    return await fetch(url, init);
+  } catch (err) {
+    if (err.name === 'AbortError') throw err;
     throw new ApiError('offline', 'Sem conexão com a internet.', 0);
   }
+}
+
+/** Envelope `{ok, data}` → `data`; erro vira ApiError. `retry` (se houver) repete a chamada após renovar o token. */
+async function envelope(res, retry) {
   let json = null;
   try { json = await res.json(); } catch { /* corpo não-JSON */ }
   if (!json || typeof json.ok !== 'boolean') {
@@ -55,14 +58,50 @@ async function request(method, path, params, retried = false) {
   if (json.ok) return json.data;
 
   const err = new ApiError(json.code, json.message, res.status);
-  if (err.code === 'session_expired' && !retried) {
+  if (err.code === 'session_expired' && retry) {
     // Com a extensão ativa, o token renovado no navegador substitui o expirado e a chamada é repetida uma vez.
     const renewed = await renewViaExtension().then(() => true, () => false);
-    if (renewed) return request(method, path, params, true);
+    if (renewed) return retry();
   }
   if (err.code === 'not_connected' && !STAY_PAGES.has(document.body.dataset.page)) location.assign('./');
   if (err.code === 'session_expired') window.dispatchEvent(new CustomEvent('hp:session-expired'));
   throw err;
+}
+
+async function request(method, path, params, retried = false) {
+  const res = await send(method, path, params);
+  return envelope(res, retried ? null : () => request(method, path, params, true));
+}
+
+/**
+ * POST com resposta em NDJSON: `onEvent` recebe cada evento assim que ele chega.
+ * Erro antes do primeiro evento vem no envelope de sempre e rejeita com ApiError;
+ * `signal` interrompe a chamada (rejeita com AbortError).
+ */
+export async function stream(path, body, onEvent, signal, retried = false) {
+  const res = await send('POST', path, body, signal);
+  if (!(res.headers.get('Content-Type') || '').startsWith('application/x-ndjson')) {
+    return envelope(res, retried ? null : () => stream(path, body, onEvent, signal, true));
+  }
+  const reader = res.body.pipeThrough(new TextDecoderStream()).getReader();
+  let buffer = '';
+  for (;;) {
+    let chunk;
+    try {
+      chunk = await reader.read();
+    } catch (err) {
+      if (err.name === 'AbortError') throw err;
+      throw new ApiError('offline', 'A conexão caiu antes do fim da resposta.', 0);
+    }
+    if (chunk.done) return;
+    buffer += chunk.value;
+    let nl;
+    while ((nl = buffer.indexOf('\n')) >= 0) {
+      const line = buffer.slice(0, nl).trim();
+      buffer = buffer.slice(nl + 1);
+      if (line) onEvent(JSON.parse(line));
+    }
+  }
 }
 
 /** GET com deduplicação e 1 nova tentativa se a Hostinger falhar. */

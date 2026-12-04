@@ -96,6 +96,22 @@ final class DemoSourceTest extends TestCase
         (new DemoSource())->account('x', 'x.example', 123);
     }
 
+    public function testDemoAssistantStreamsAFictitiousReplyAboutTheSite(): void
+    {
+        foreach ([['aurora.example', '**aurora.example**'], [null, 'a sua conta']] as [$domain, $expected]) {
+            $events = [];
+            (new DemoSource())->assistant('Por que está lento?', $domain, static function (array $e) use (&$events): void {
+                $events[] = $e;
+            });
+            $done = array_pop($events);
+            self::assertSame('done', $done['type']);
+            self::assertStringContainsString("Sobre {$expected},", $done['text']);
+            $texts = array_filter($events, static fn(array $e): bool => $e['type'] === 'text');
+            self::assertGreaterThan(1, count($texts), 'resposta chega em vários trechos');
+            self::assertSame($done['text'], implode('', array_column($texts, 'text')));
+        }
+    }
+
     /** @return iterable<string, array{\Closure(DemoSource): mixed}> */
     public static function blocked(): iterable
     {

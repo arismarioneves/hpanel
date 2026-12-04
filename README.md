@@ -29,6 +29,7 @@ Painel para gerenciar todos os seus sites da Hostinger em um só lugar, sem nave
 - **📉 Gráficos de recursos** - CPU, memória, PHP workers, processos, I/O e IOPS em 1 h / 6 h / 24 h / 7 dias / 30 dias, com média, pico, limite do plano e marcação de quando o limite foi atingido
 - **🛡️ Antimalware** - Status do Monarx na visão geral do servidor (protegido, arquivos suspeitos, último scan)
 - **⏰ Cron jobs** - Aba própria em cada servidor: buscar, criar (script PHP ou comando), ver o resultado da última execução e excluir
+- **✨ Assistente IA** - Painel lateral (botão ✨ no topo) para conversar com a Kodee, a IA da Hostinger, com a resposta aparecendo enquanto é escrita; na página de um servidor, a pergunta vai com o contexto do site principal dele
 - **⏱️ Sessão** - Indicador no cabeçalho com a validade do token; renovação automática e em 1 clique
 - **🧩 Conectar via extensão** - Opcional: a extensão HPanel Conector traz o token da sua sessão no hPanel (login só no site da Hostinger) e o mantém renovado junto com ela
 - **🌓 Tema** - Claro, escuro ou seguir o sistema (em Configurações)
@@ -37,7 +38,7 @@ Painel para gerenciar todos os seus sites da Hostinger em um só lugar, sem nave
 
 ## 🧪 Modo demonstração
 
-O botão **Ver demonstração** na página inicial abre o painel completo com dados fictícios (`lib/demo/fixtures.json`, domínios `.example`). Nenhuma chamada é feita à Hostinger e ações que alteram algo (versão PHP, chave SSH, Git, cron jobs, registros DNS) ficam indisponíveis. Para sair, use **Conectar sua conta** ou **Sair do demo**.
+O botão **Ver demonstração** na página inicial abre o painel completo com dados fictícios (`lib/demo/fixtures.json`, domínios `.example`). Nenhuma chamada é feita à Hostinger e ações que alteram algo (versão PHP, chave SSH, Git, cron jobs, registros DNS) ficam indisponíveis. O **Assistente IA** responde sempre com uma resposta fictícia. Para sair, use **Conectar sua conta** ou **Sair do demo**.
 
 ## ⌨️ Busca Ctrl+K
 
@@ -80,6 +81,16 @@ Na Hostinger o cron é da **conta** (vale para todos os sites do servidor), por 
 - **Buscar** por comando ou horário quando há muitas tarefas, e **excluir** com confirmação.
 
 A Hostinger não tem edição de tarefa: para mudar o horário ou o comando, crie a nova e exclua a antiga.
+
+## ✨ Assistente IA
+
+O botão ✨ no topo abre a conversa com a **Kodee**, o assistente de IA do próprio hPanel, usando a sua sessão — as perguntas vão só para a Hostinger.
+
+- A resposta chega aos poucos (etapas, ferramentas consultadas e o texto conforme é escrito); **Parar** interrompe.
+- Na página de um servidor, a pergunta leva o contexto do site principal dele (como se você estivesse naquele site no hPanel); nas demais páginas, o da conta.
+- A conversa fica na aba do navegador (`sessionStorage`) e é apagada ao sair, conectar outra conta ou clicar na lixeira. A própria Hostinger pode lembrar do contexto entre perguntas.
+- Se a Kodee transferir a conversa para o atendimento humano, continue pelo chat do hPanel.
+- Respostas de IA podem errar: confira antes de alterar algo no servidor.
 
 ## ⭐ Favoritos
 
@@ -255,6 +266,7 @@ HPanel/
 │   │   ├── databases.js # Bancos: lista, modais (criar, senha, permissões, site) e MySQL remoto (+ db-rules.js)
 │   │   ├── dns.js       # Modal de registros DNS do domínio
 │   │   ├── php.js       # Modal da versão do PHP do domínio
+│   │   ├── assistant.js # Painel do Assistente IA (+ markdown.js: markdown das respostas, sem HTML)
 │   │   ├── session-pill.js / session-status.js  # Validade do token
 │   │   ├── jwt.js       # Leitura/validação do token colado
 │   │   ├── extension.js # Ponte com a extensão (postMessage)
@@ -305,6 +317,7 @@ O dashboard usa APIs internas do hPanel (não oficiais):
 - `/api/dns/v1/direct/zone/resource-records` - Zona DNS do domínio (GET lista; PATCH grava, com `overwrite` na edição; DELETE remove por nome + tipo)
 - `/api/dns/v1/direct/nameservers` - Nameservers do domínio
 - `/api/wh-api/api/hapi/v1/accounts/{username}/file-browser-link` - Gerenciador de arquivos (com `vhost` = pasta do site; sem = raiz da conta)
+- `/api/message-hub/api/v2/jwt/conversation` - Assistente de IA (Kodee): POST com a pergunta e `current_url` (contexto do site); resposta em `text/event-stream`
 
 ### Limitações
 
@@ -312,6 +325,7 @@ O dashboard usa APIs internas do hPanel (não oficiais):
 - Tokens JWT expiram após ~1 hora (mitigado pela renovação manual/automática)
 - Se o token expirar de vez sem renovar, é preciso recolar o JWT via login
 - A extensão é instalada em modo desenvolvedor (não está na Chrome Web Store) e não se atualiza sozinha: baixe o .zip de novo após atualizar o painel
+- O assistente de IA usa a resposta em stream: se o servidor web ou um proxy segurar a saída do PHP (buffer, gzip), a resposta aparece só no fim, de uma vez
 - O DELETE da chave SSH não é documentado pelo hPanel; se a API rejeitar, a mensagem de erro é exibida e a chave permanece intacta
 
 ---

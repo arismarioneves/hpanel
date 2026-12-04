@@ -16,6 +16,16 @@ final class HostingerSource implements DataSource
     private const DNS_PATH = '/api/dns/v1/direct/zone/resource-records';
     /** Séries LVE (CloudLinux) devolvidas por metrics/lve, na ordem exibida. */
     public const METRICS = ['cpu', 'memory', 'ep', 'nproc', 'io', 'iops'];
+    /** Conversa com o assistente de IA (Kodee): a resposta chega em text/event-stream. */
+    private const ASSISTANT_PATH = '/api/message-hub/api/v2/jwt/conversation';
+    private const WIDGET_VERSION = '22.31.1';
+    /** Etapas do assistente que chegam sem `label`. */
+    private const ASSISTANT_STAGES = [
+        'understanding_request' => 'Entendendo a pergunta',
+        'finding_best_path' => 'Buscando a melhor solução',
+        'working_on_request' => 'Trabalhando na solicitação',
+        'preparing_help' => 'Preparando a resposta',
+    ];
 
     public function __construct(private HttpTransport $http, private string $token, private string $gaid)
     {
@@ -428,6 +438,95 @@ final class HostingerSource implements DataSource
             ? substr($content, 1, -1)
             : null;
         return $inner !== null && !str_contains($inner, '"') ? $inner : $content;
+    }
+
+    public function assistant(string $message, ?string $domain, callable $onEvent): void
+    {
+        $body = json_encode([
+            'message' => $message,
+            'current_url' => self::BASE . ($domain === null ? '/' : '/websites/' . rawurlencode($domain)),
+            'client_timezone' => 'America/Sao_Paulo',
+            'horizons_datacenter_code' => 'phoenix',
+            'cs_metadata' => new \stdClass(),
+            'request_id' => self::uuid(),
+        ], JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES | JSON_THROW_ON_ERROR);
+        $headers = [
+            'accept: text/event-stream',
+            'accept-language: pt-BR,pt;q=0.9,en;q=0.8',
+            'content-type: application/json',
+            'origin: ' . self::BASE,
+            'referer: ' . self::BASE . '/',
+            'user-agent: ' . self::UA,
+            'x-widget-language: pt_BR',
+            'x-widget-version: ' . self::WIDGET_VERSION,
+        ];
+        $parser = new SseParser();
+        $attempt = null;
+        $done = false;
+        $status = $this->http->stream('POST', self::BASE . self::ASSISTANT_PATH, $headers, 'jwt=' . $this->token . '; language=pt_BR', $body,
+            static function (string $chunk) use ($parser, $onEvent, &$attempt, &$done): void {
+                foreach ($parser->push($chunk) as [$name, $raw]) {
+                    $data = json_decode($raw, true);
+                    $event = !$done && is_array($data) ? self::assistantEvent($name, $data, $attempt) : null;
+                    if ($event !== null) {
+                        $done = $event['type'] === 'done';
+                        $onEvent($event);
+                    }
+                }
+            });
+        if ($status < 200 || $status >= 300) {
+            $this->fail($status, 'POST assistant');
+        }
+        if (!$done) {
+            error_log('HPanel upstream POST assistant: resposta terminou sem "completed"');
+            throw ApiError::upstream();
+        }
+    }
+
+    /**
+     * Evento do stream da Hostinger → evento do painel (null = ignorado).
+     * `$attempt` é a tentativa em curso: texto de uma tentativa nova substitui o da anterior.
+     */
+    private static function assistantEvent(string $name, array $d, ?string &$attempt): ?array
+    {
+        switch ($name) {
+            case 'progress':
+                $stage = is_string($d['stage'] ?? null) ? (self::ASSISTANT_STAGES[$d['stage']] ?? null) : null;
+                $label = self::label($d['label'] ?? null) ?? $stage;
+                return $label === null ? null : ['type' => 'progress', 'label' => $label];
+            case 'visual':
+                $visual = is_array($d['visual'] ?? null) ? $d['visual'] : [];
+                $tool = ($visual['name'] ?? null) === 'toolCall' ? self::label($visual['payload']['tool'] ?? null) : null;
+                return $tool === null ? null : ['type' => 'tool', 'name' => $tool];
+            case 'text':
+                if (!is_string($d['text'] ?? null)) {
+                    return null;
+                }
+                $id = is_scalar($d['attempt_id'] ?? null) ? (string) $d['attempt_id'] : null;
+                $reset = $id !== $attempt;
+                $attempt = $id;
+                return ['type' => 'text', 'text' => $d['text'], 'reset' => $reset];
+            case 'completed':
+                $content = $d['message']['content'] ?? null;
+                return ['type' => 'done', 'text' => is_string($content) ? $content : null, 'handoff' => !empty($d['handoff'])];
+            default:
+                return null;
+        }
+    }
+
+    /** Texto curto de uma linha vindo da Hostinger (etapa, nome de ferramenta). */
+    private static function label(mixed $v): ?string
+    {
+        $s = is_string($v) ? trim(preg_replace('/\s+/u', ' ', $v) ?? '') : '';
+        return $s !== '' && mb_strlen($s) <= 120 ? $s : null;
+    }
+
+    private static function uuid(): string
+    {
+        $b = random_bytes(16);
+        $b[6] = chr(ord($b[6]) & 0x0f | 0x40);
+        $b[8] = chr(ord($b[8]) & 0x3f | 0x80);
+        return vsprintf('%s%s-%s-%s-%s-%s%s%s', str_split(bin2hex($b), 4));
     }
 
     /** @return array{status:int, json:?array} */
