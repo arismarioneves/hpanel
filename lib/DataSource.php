@@ -16,6 +16,27 @@ interface DataSource
     public function account(string $username, string $domain, int $orderId): array;
 
     /**
+     * Compartilhamento de conta, do lado de quem gerencia. `managing` = e-mail da conta cujos serviços estão sendo
+     * gerenciados agora (null = a própria conta); `accesses` = contas que deram acesso a esta, prontas para gerenciar
+     * (a Hostinger não as lista enquanto `managing` estiver ativo).
+     * @return array{managing:?string, accesses:list<array{id:int, email:string, services:int}>}
+     */
+    public function accountAccess(): array;
+
+    /**
+     * Passa a gerenciar os serviços da conta do acesso `accessId`. A Hostinger emite um JWT novo e o anterior deixa
+     * de valer: devolve o novo com a validade do cookie jwt_exp (null se o JWT não veio).
+     * @return array{token:string, exp:?int}|null
+     */
+    public function manageAccount(int $accessId): ?array;
+
+    /**
+     * Volta para a própria conta; como em manageAccount, devolve o JWT novo.
+     * @return array{token:string, exp:?int}|null
+     */
+    public function exitManagedAccount(): ?array;
+
+    /**
      * Bancos MySQL. Com `onlyDomain`, só os vinculados ao site `domain`; sem, todos da conta.
      * `domain` de cada banco é o site vinculado (null = sem vínculo); `permissions` são os privilégios concedidos.
      * @return list<array{name:string, user:string, domain:?string, permissions:list<string>, createdAt:?string, diskUsageMb:float, maxSizeMb:float}>

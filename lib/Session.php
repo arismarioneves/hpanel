@@ -129,6 +129,16 @@ final class Session
         return ['value' => $value, 'cachedAt' => $now];
     }
 
+    /** Descarta o cache da sessão, exceto as chaves em `$keep`. */
+    public function dropCache(array $keep = []): void
+    {
+        $this->withLock(function () use ($keep): void {
+            $fresh = $this->reload() ?? throw ApiError::notConnected();
+            $fresh['cache'] = array_intersect_key(is_array($fresh['cache'] ?? null) ? $fresh['cache'] : [], array_flip($keep));
+            $this->write($fresh);
+        });
+    }
+
     private function cookie(string $value, int $expires): void
     {
         ($this->emitCookie)(self::COOKIE, $value, [

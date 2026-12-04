@@ -38,6 +38,21 @@ final class DemoSource implements DataSource
         return $this->fx['accounts'][(string) $orderId] ?? throw ApiError::notFound('Servidor não encontrado nesta conta.');
     }
 
+    public function accountAccess(): array
+    {
+        return ['managing' => null, 'accesses' => $this->fx['accountAccess']];
+    }
+
+    public function manageAccount(int $accessId): ?array
+    {
+        throw self::blocked();
+    }
+
+    public function exitManagedAccount(): ?array
+    {
+        throw self::blocked();
+    }
+
     public function databases(string $username, string $domain, int $orderId, bool $onlyDomain): array
     {
         $all = $this->fx['databases'][(string) $orderId] ?? throw ApiError::notFound('Servidor não encontrado nesta conta.');

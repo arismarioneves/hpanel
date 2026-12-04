@@ -33,6 +33,8 @@ use HPanel\View;
                 </span>
             </div>
         </div>
+    <?php elseif ($connected && $page !== 'connect'): ?>
+        <div class="manage-bar" role="status" data-managing-bar hidden></div>
     <?php endif; ?>
     <main id="main" class="container" tabindex="-1">
         <?php require $bodyFile; ?>

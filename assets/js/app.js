@@ -1,5 +1,6 @@
 import './session.js';
 import './session-pill.js';
+import './managing.js';
 import './palette.js';
 import './assistant.js';
 import './tooltip.js';
