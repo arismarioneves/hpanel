@@ -102,6 +102,19 @@ final class SessionStoreTest extends TestCase
         self::assertNull($this->store->load('morta'));
     }
 
+    public function testGcUsesJwtExpWhenKnown(): void
+    {
+        $now = 10_000_000;
+        $dead = $now - SessionStore::DEAD_TOKEN_TTL - 1;
+        // Token de vida curta com sessão (jwt_exp) ainda válida: fica; jwt_exp vencido há mais de 24 h: sai.
+        $this->store->save('viva', ['token' => TestJwt::make($dead), 'tokenExp' => $now + 3600], $now - 60);
+        $this->store->save('morta', ['token' => TestJwt::make($now + 3600), 'tokenExp' => $dead], $now - 60);
+
+        self::assertSame(1, $this->store->gc($now));
+        self::assertNotNull($this->store->load('viva'));
+        self::assertNull($this->store->load('morta'));
+    }
+
     public function testGcRemovesDemoSessionsIdleOverADay(): void
     {
         $now = 10_000_000;

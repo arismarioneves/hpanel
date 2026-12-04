@@ -100,8 +100,9 @@ async function refresh() {
     /* offline ou falha momentânea: mantém o último estado */
     return;
   }
-  // Sessão da extensão: o servidor não renova; perto de expirar, a página pede o token novo à extensão.
-  if (session?.via === 'extension' && (session.expired || (session.minutesLeft ?? Infinity) <= WARN_MINUTES)) {
+  // Sessão da extensão: o servidor não renova; com o token ou a sessão perto de vencer, a página pede o token
+  // novo à extensão.
+  if (session?.via === 'extension' && (session.expired || session.renewSoon || (session.minutesLeft ?? Infinity) <= WARN_MINUTES)) {
     renewViaExtension().then((data) => render({ ...session, expired: false, ...data }), () => {});
   }
 }

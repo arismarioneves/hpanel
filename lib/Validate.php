@@ -6,7 +6,8 @@ namespace HPanel;
 
 final class Validate
 {
-    private const DOMAIN = '/^(?=.{1,253}$)(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])$/D';
+    private const TOKEN_EXPIRY_MAX = 10 * 365 * 86400; // validade mais distante aceita para o jwt_exp
+    private const DOMAIN ='/^(?=.{1,253}$)(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])$/D';
 
     public static function orderId(mixed $v): int
     {
@@ -256,6 +257,18 @@ final class Validate
             return $m;
         }
         throw ApiError::invalid('Escreva uma pergunta de até ' . self::ASSISTANT_MAX . ' caracteres.');
+    }
+
+    /** Validade (timestamp em segundos) do cookie `jwt_exp` enviada pela extensão; null quando ela não informa. */
+    public static function tokenExpiry(mixed $v, int $now): ?int
+    {
+        if ($v === null) {
+            return null;
+        }
+        if (is_int($v) && $v > 0 && $v <= $now + self::TOKEN_EXPIRY_MAX) {
+            return $v;
+        }
+        throw ApiError::invalid('Validade do token inválida.');
     }
 
     public static function jwt(mixed $v): string

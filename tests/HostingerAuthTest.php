@@ -60,6 +60,65 @@ final class HostingerAuthTest extends TestCase
         self::assertSame('g', $session->reload()['gaid'], 'demais campos preservados');
     }
 
+    public function testRenewKeepsJwtExpFromResponseCookies(): void
+    {
+        $old = TestJwt::make($this->now + 600);
+        $new = TestJwt::make($this->now + 3600);
+        $http = new FakeTransport([['status' => 200, 'cookies' => ['jwt' => $new, 'jwt_exp' => (string) ($this->now + 7 * 86400)]]]);
+        $session = $this->sessionWith($old, ['tokenExp' => $this->now + 6 * 86400]);
+
+        (new HostingerAuth($http))->ensureFresh($session, $this->now);
+
+        $data = $session->reload();
+        self::assertSame($new, $data['token']);
+        self::assertSame($this->now + 7 * 86400, HostingerAuth::expiresAt($data));
+    }
+
+    public function testRenewWithoutJwtExpDropsTheOldOne(): void
+    {
+        $new = TestJwt::make($this->now + 3600);
+        $http = new FakeTransport([['status' => 200, 'cookies' => ['jwt' => $new]]]);
+        $session = $this->sessionWith(TestJwt::make($this->now + 600), ['tokenExp' => $this->now + 86400]);
+
+        (new HostingerAuth($http))->ensureFresh($session, $this->now);
+
+        self::assertSame($this->now + 3600, HostingerAuth::expiresAt($session->reload()), 'volta ao exp do token novo');
+    }
+
+    public function testExpiresAtPrefersJwtExpOverTokenExp(): void
+    {
+        $token = TestJwt::make($this->now + 3600);
+        self::assertSame($this->now + 3600, HostingerAuth::expiresAt(['token' => $token]));
+        self::assertSame($this->now + 86400, HostingerAuth::expiresAt(['token' => $token, 'tokenExp' => $this->now + 86400]));
+        self::assertNull(HostingerAuth::expiresAt(['token' => 'sem-exp']));
+    }
+
+    public function testRenewByIsWhicheverComesFirst(): void
+    {
+        $token = TestJwt::make($this->now + 3600);
+        self::assertSame($this->now + 3600, HostingerAuth::renewBy(['token' => $token, 'tokenExp' => $this->now + 86400]));
+        self::assertSame($this->now + 600, HostingerAuth::renewBy(['token' => $token, 'tokenExp' => $this->now + 600]));
+        self::assertNull(HostingerAuth::renewBy(['token' => 'sem-exp']));
+        self::assertTrue(HostingerAuth::renewSoon(['token' => TestJwt::make($this->now + 600), 'tokenExp' => $this->now + 86400], $this->now));
+        self::assertFalse(HostingerAuth::renewSoon(['token' => $token, 'tokenExp' => $this->now + 86400], $this->now));
+    }
+
+    public function testShortLivedTokenIsRenewedEvenWithLongJwtExp(): void
+    {
+        $new = TestJwt::make($this->now + 3600);
+        $http = new FakeTransport([['status' => 200, 'cookies' => ['jwt' => $new]]]);
+        $session = $this->sessionWith(TestJwt::make($this->now + 300), ['tokenExp' => $this->now + 86400]);
+
+        self::assertSame($new, (new HostingerAuth($http))->ensureFresh($session, $this->now));
+    }
+
+    public function testValidityReportsMinutesLeft(): void
+    {
+        self::assertSame(['expiresAt' => $this->now + 5430, 'minutesLeft' => 90], HostingerAuth::validity($this->now + 5430, $this->now));
+        self::assertSame(['expiresAt' => $this->now - 10, 'minutesLeft' => 0], HostingerAuth::validity($this->now - 10, $this->now));
+        self::assertSame(['expiresAt' => null, 'minutesLeft' => null], HostingerAuth::validity(null, $this->now));
+    }
+
     public function testFailedRenewKeepsStillValidToken(): void
     {
         $old = TestJwt::make($this->now + 300);
@@ -116,6 +175,18 @@ final class HostingerAuthTest extends TestCase
         self::assertSame([], $http->calls);
     }
 
+    public function testExtensionSessionFollowsJwtExp(): void
+    {
+        $http = new FakeTransport([]);
+        $shortLived = TestJwt::make($this->now - 10);
+        $alive = $this->sessionWith($shortLived, ['via' => HostingerAuth::VIA_EXTENSION, 'tokenExp' => $this->now + 86400]);
+        self::assertSame($shortLived, (new HostingerAuth($http))->ensureFresh($alive, $this->now));
+
+        $ended = $this->sessionWith(TestJwt::make($this->now + 3600), ['via' => HostingerAuth::VIA_EXTENSION, 'tokenExp' => $this->now - 10]);
+        $this->expectExceptionObject(ApiError::sessionExpired());
+        (new HostingerAuth($http))->ensureFresh($ended, $this->now);
+    }
+
     public function testForcedRenewOfExtensionSessionIsRefused(): void
     {
         $http = new FakeTransport([]);
@@ -146,6 +217,24 @@ final class HostingerAuthTest extends TestCase
         (new HostingerAuth(new FakeTransport([])))->adopt($session, $token);
 
         self::assertArrayHasKey('cache', $session->reload());
+    }
+
+    public function testAdoptStoresJwtExpAndKeepsCacheWhenOnlyItChanges(): void
+    {
+        $token = TestJwt::make($this->now + 3600);
+        $session = $this->sessionWith($token, ['via' => HostingerAuth::VIA_EXTENSION, 'cache' => ['servers' => ['at' => 1, 'value' => []]]]);
+        $auth = new HostingerAuth(new FakeTransport([]));
+
+        $auth->adopt($session, $token, $this->now + 86400);
+        $data = $session->reload();
+        self::assertSame($this->now + 86400, HostingerAuth::expiresAt($data));
+        self::assertArrayHasKey('cache', $data);
+
+        $new = TestJwt::make($this->now + 7200);
+        $auth->adopt($session, $new);
+        $data = $session->reload();
+        self::assertSame($this->now + 7200, HostingerAuth::expiresAt($data), 'token novo sem jwt_exp não herda o anterior');
+        self::assertArrayNotHasKey('cache', $data);
     }
 
     public function testAdoptWithoutSessionIsNotConnected(): void

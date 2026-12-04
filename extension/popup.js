@@ -1,6 +1,15 @@
-import { HPANEL, describeJwtCookies, originPattern, panelPatterns, readJwt, secondsLeft } from './hostinger.js';
+import { HPANEL, describeJwtCookies, originPattern, panelPatterns, readSession, secondsLeft } from './hostinger.js';
 
 const $ = (id) => document.getElementById(id);
+
+/** Duração legível a partir de segundos: "45 min", "3 h 20 min", "6 d 4 h". */
+function duration(seconds) {
+  const minutes = Math.max(0, Math.floor(seconds / 60));
+  if (minutes < 60) return `${minutes} min`;
+  const hours = Math.floor(minutes / 60);
+  if (hours < 24) return minutes % 60 ? `${hours} h ${minutes % 60} min` : `${hours} h`;
+  return hours % 24 ? `${Math.floor(hours / 24)} d ${hours % 24} h` : `${Math.floor(hours / 24)} d`;
+}
 
 function el(tag, props = {}, ...children) {
   const node = Object.assign(document.createElement(tag), props);
@@ -10,15 +19,15 @@ function el(tag, props = {}, ...children) {
 
 async function showHostinger() {
   const target = $('hostinger');
-  const token = await readJwt();
-  if (!token) {
+  const session = await readSession();
+  if (!session) {
     target.replaceChildren('Você não está logado no hPanel neste navegador. ',
       el('button', { className: 'link', type: 'button', textContent: 'Abrir o hPanel', onclick: () => chrome.tabs.create({ url: HPANEL }) }));
     return;
   }
-  const left = secondsLeft(token);
+  const left = secondsLeft(session);
   target.className = 'ok';
-  target.textContent = left === Infinity ? 'Logado' : `Logado · token válido por ${Math.max(0, Math.floor(left / 60))} min`;
+  target.textContent = left === Infinity ? 'Logado' : `Logado · sessão válida por ${duration(left)}`;
 }
 
 async function isHPanel(tabId) {

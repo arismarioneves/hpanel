@@ -2,7 +2,7 @@
   "manifest_version": 3,
   "name": "HPanel Conector",
   "short_name": "HPanel",
-  "version": "1.0.3",
+  "version": "1.0.4",
   "description": "Conecta o HPanel à sua sessão do hPanel da Hostinger neste navegador e mantém o token renovado junto com ela.",
   "minimum_chrome_version": "116",
   "permissions": ["cookies", "scripting", "storage", "activeTab"],

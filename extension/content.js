@@ -48,6 +48,9 @@
     return res ?? {};
   }
 
+  // Corpo enviado à API: o token e a validade do cookie jwt_exp (null quando o navegador não tem esse cookie).
+  const sessionBody = ({ token, expiresAt }) => ({ token, expiresAt: Number.isInteger(expiresAt) ? expiresAt : null });
+
   let login = null;
   function waitLogin() {
     login?.reject(failure('login_cancelled', 'Login substituído por uma nova tentativa.'));
@@ -61,13 +64,13 @@
         if (login === current) login = null;
         fn(value);
       };
-      const current = { resolve: (token) => settle(resolve, token), reject: (err) => settle(reject, err) };
+      const current = { resolve: (session) => settle(resolve, session), reject: (err) => settle(reject, err) };
       const timer = setTimeout(() => current.reject(failure('login_timeout', 'O login não foi concluído a tempo. Tente de novo.')), LOGIN_TIMEOUT_MS);
       // Além do aviso da extensão, pergunta periodicamente: cobre aviso perdido e service worker reiniciado.
       const poll = setInterval(async () => {
         try {
           const res = await ask('loginStatus');
-          if (res.token) current.resolve(res.token);
+          if (res.token) current.resolve(res);
           else if (res.closed) current.reject(failure('login_cancelled', 'A janela de login foi fechada antes de concluir.'));
         } catch {
           // tenta de novo no próximo ciclo
@@ -81,14 +84,14 @@
     async connect() {
       const res = await ask('connect');
       log('connect: resposta da extensão', res.token ? 'token pronto' : res.pending ? 'aguardando login na janela' : 'sem token');
-      const token = res.token ?? (res.pending ? await waitLogin() : null);
-      if (!token) throw failure('extension_error', 'A extensão não encontrou a sessão do hPanel.');
-      return api('connect', { token, extension: true });
+      const session = res.token ? res : res.pending ? await waitLogin() : null;
+      if (!session?.token) throw failure('extension_error', 'A extensão não encontrou a sessão do hPanel.');
+      return api('connect', { ...sessionBody(session), extension: true });
     },
     async renew() {
-      const { token } = await ask('renew');
-      if (!token) throw failure('login_required', 'Entre no hPanel neste navegador para continuar.');
-      return api('token', { token });
+      const session = await ask('renew');
+      if (!session.token) throw failure('login_required', 'Entre no hPanel neste navegador para continuar.');
+      return api('token', sessionBody(session));
     },
   };
 
@@ -110,10 +113,10 @@
 
   chrome.runtime.onMessage.addListener((msg) => {
     if (msg?.cmd === 'login-done' || msg?.cmd === 'login-cancelled') log('mensagem da extensão:', msg.cmd, login ? '(aguardando)' : '(nada pendente)');
-    if (msg?.cmd === 'login-done') login?.resolve(msg.token);
+    if (msg?.cmd === 'login-done') login?.resolve(msg);
     else if (msg?.cmd === 'login-cancelled') login?.reject(failure('login_cancelled', 'A janela de login foi fechada antes de concluir.'));
     else if (msg?.cmd === 'sync' && document.body.dataset.via === 'extension') {
-      api('token', { token: msg.token }).then((data) => post({ type: 'synced', data }), () => {});
+      api('token', sessionBody(msg)).then((data) => post({ type: 'synced', data }), () => {});
     }
   });
 

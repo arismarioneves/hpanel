@@ -30,7 +30,7 @@ Painel para gerenciar todos os seus sites da Hostinger em um só lugar, sem nave
 - **🛡️ Antimalware** - Status do Monarx na visão geral do servidor (protegido, arquivos suspeitos, último scan)
 - **⏰ Cron jobs** - Aba própria em cada servidor: buscar, criar (script PHP ou comando), status da última execução, executar agora (acompanhando até terminar), ver o resultado da última execução e excluir
 - **✨ Assistente IA** - Painel lateral (botão ✨ no topo) para conversar com a Kodee, a IA da Hostinger, com a resposta aparecendo enquanto é escrita; na página de um servidor, a pergunta vai com o contexto do site principal dele
-- **⏱️ Sessão** - Indicador no cabeçalho com a validade do token; renovação automática e em 1 clique
+- **⏱️ Sessão** - Indicador no cabeçalho com a validade da sessão (cookie `jwt_exp` da Hostinger, quando disponível); renovação automática e em 1 clique
 - **🧩 Conectar via extensão** - Opcional: a extensão HPanel Conector traz o token da sua sessão no hPanel (login só no site da Hostinger) e o mantém renovado junto com ela
 - **🌓 Tema** - Claro, escuro ou seguir o sistema (em Configurações)
 
@@ -206,7 +206,7 @@ Em vez de copiar o cookie à mão, a extensão (Chrome ou Edge, Manifest V3, pas
 
 Como funciona:
 
-- O login é feito só no site da Hostinger. A extensão não captura requisições nem formulários: apenas lê o cookie `jwt` (HttpOnly, por isso só uma extensão alcança) com a API `chrome.cookies`.
+- O login é feito só no site da Hostinger. A extensão não captura requisições nem formulários: apenas lê os cookies `jwt` (HttpOnly, por isso só uma extensão alcança) e `jwt_exp` (validade da sessão) com a API `chrome.cookies`.
 - Permissões: `cookies` e acesso a `hpanel.hostinger.com` e `hostinger.com` (o cookie `jwt` pode valer para o domínio inteiro, e o navegador só avisa mudanças de cookie nos domínios com permissão); o endereço do seu painel é uma permissão opcional, pedida só quando você clica em **Autorizar este painel** (revogável no próprio popup).
 - O token vai do content script direto para a API do painel (mesma origem, com o cabeçalho anti-CSRF); o JavaScript da página nunca o vê.
 
@@ -228,9 +228,11 @@ Na página de cada servidor há a seção **Chave SSH (Git)**, que gerencia a ch
 
 O JWT do hPanel usa **sessão deslizante**: enquanto ainda não expirou de vez, o endpoint `/auth/refresh` devolve um token novo válido por mais ~1h, usando apenas o próprio JWT.
 
-- **Automática**: em qualquer chamada à API do dashboard, se faltam **≤ 15 min** para o token expirar, o **servidor** o renova antes de responder — sem cron e sem nada rodando no navegador.
+**Validade da sessão**: junto com o `jwt`, a Hostinger grava o cookie `jwt_exp`, com o fim real da sessão. Quando ele é conhecido (lido pela extensão ou recebido no refresh feito pelo servidor), é ele que define o tempo restante mostrado no painel, quando a sessão é dada como encerrada e a limpeza de sessões antigas. Sem ele (token colado à mão), vale o `exp` do próprio JWT. A troca do token segue o que vencer primeiro entre o `exp` do JWT e o `jwt_exp`.
+
+- **Automática**: em qualquer chamada à API do dashboard, se faltam **≤ 15 min** para o token expirar (o `exp` do JWT ou o `jwt_exp`, o que vier primeiro), o **servidor** o renova antes de responder — sem cron e sem nada rodando no navegador.
 - **Renovar agora**: botão na página de Configurações, útil depois de muito tempo sem usar.
-- **Conectado via extensão**: o servidor **não** chama o refresh, porque ele troca o token e derrubaria o seu login no hPanel. Quem renova é a extensão, no próprio navegador (direto ou, se a Hostinger recusar, dentro de uma aba do hPanel), e o painel recebe o token novo em `api/token`. Quando o hPanel renova a sessão por conta própria, a extensão repassa o token aos painéis abertos. Assim o painel e o hPanel usam sempre o mesmo token.
+- **Conectado via extensão**: o servidor **não** chama o refresh, porque ele troca o token e derrubaria o seu login no hPanel. Quem renova é a extensão, no próprio navegador (direto ou, se a Hostinger recusar, dentro de uma aba do hPanel), e o painel recebe o token novo em `api/token`. Quando o hPanel renova a sessão por conta própria (cookies `jwt` ou `jwt_exp` mudam), a extensão repassa o token e a validade aos painéis abertos. Assim o painel e o hPanel usam sempre o mesmo token.
 - **Sair**: também em Configurações; apaga o token do servidor.
 
 > ⚠️ Se o token **expirar de vez**, o refresh falha e é preciso **colar o JWT novamente** na página Conectar (ou, com a extensão, fazer login de novo no hPanel).

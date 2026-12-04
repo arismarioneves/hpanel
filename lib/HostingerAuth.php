@@ -4,7 +4,13 @@ declare(strict_types=1);
 
 namespace HPanel;
 
-/** Sessão deslizante do hPanel: /auth/refresh troca um JWT ainda válido por outro. */
+/**
+ * Sessão deslizante do hPanel: /auth/refresh troca um JWT ainda válido por outro.
+ *
+ * A validade da sessão vem do cookie `jwt_exp` que a Hostinger grava junto com o `jwt` (guardada em `tokenExp`);
+ * sem ele, vale o `exp` do próprio JWT. A sessão pode durar mais que cada token: a troca do token segue o que
+ * vencer primeiro entre os dois (`renewBy`).
+ */
 final class HostingerAuth
 {
     public const THRESHOLD = 900; // renova se faltar <= 15 min
@@ -14,7 +20,12 @@ final class HostingerAuth
     {
     }
 
-    public function renew(string $jwt): ?string
+    /**
+     * Troca o JWT por um novo.
+     *
+     * @return array{token: string, exp: ?int}|null `exp` vem do cookie jwt_exp da resposta, se houver
+     */
+    public function renew(string $jwt): ?array
     {
         $r = $this->http->send(
             'POST',
@@ -33,7 +44,53 @@ final class HostingerAuth
             return null;
         }
         $new = $r['cookies']['jwt'] ?? null;
-        return is_string($new) && Jwt::isWellFormed($new) ? $new : null;
+        if (!is_string($new) || !Jwt::isWellFormed($new)) {
+            return null;
+        }
+        $exp = $r['cookies']['jwt_exp'] ?? null;
+        return ['token' => $new, 'exp' => is_string($exp) ? Jwt::cookieExpiry($exp) : null];
+    }
+
+    /** Timestamp em que a sessão expira: o `jwt_exp` guardado ou, na falta dele, o `exp` do JWT. */
+    public static function expiresAt(array $data): ?int
+    {
+        $exp = $data['tokenExp'] ?? null;
+        return is_int($exp) ? $exp : Jwt::expiry((string) ($data['token'] ?? ''));
+    }
+
+    /** Timestamp até o qual o token precisa ser trocado: o menor entre o `exp` do JWT e o `jwt_exp`. */
+    public static function renewBy(array $data): ?int
+    {
+        $known = array_filter(
+            [Jwt::expiry((string) ($data['token'] ?? '')), self::expiresAt($data)],
+            static fn(?int $t): bool => $t !== null
+        );
+        return $known === [] ? null : min($known);
+    }
+
+    /** O token está a até THRESHOLD segundos (ou além) do prazo de troca. */
+    public static function renewSoon(array $data, int $now): bool
+    {
+        $by = self::renewBy($data);
+        return $by !== null && $by - $now <= self::THRESHOLD;
+    }
+
+    /** @return array{expiresAt: ?int, minutesLeft: ?int} */
+    public static function validity(?int $exp, int $now): array
+    {
+        return ['expiresAt' => $exp, 'minutesLeft' => $exp === null ? null : max(0, intdiv($exp - $now, 60))];
+    }
+
+    /** Grava o token e sua validade juntos: um `tokenExp` nunca sobrevive à troca do token. */
+    public static function withToken(array $data, string $token, ?int $cookieExp): array
+    {
+        $data['token'] = $token;
+        if ($cookieExp === null) {
+            unset($data['tokenExp']);
+        } else {
+            $data['tokenExp'] = $cookieExp;
+        }
+        return $data;
     }
 
     /**
@@ -45,18 +102,21 @@ final class HostingerAuth
         return ($data['via'] ?? null) === self::VIA_EXTENSION;
     }
 
-    /** Token entregue pela extensão: substitui o atual e deixa a renovação com ela. */
-    public function adopt(Session $session, string $token): void
+    /** Token (e validade do jwt_exp) entregue pela extensão: substitui o atual e deixa a renovação com ela. */
+    public function adopt(Session $session, string $token, ?int $cookieExp = null): void
     {
-        $session->withLock(function () use ($session, $token): void {
+        $session->withLock(function () use ($session, $token, $cookieExp): void {
             $data = $session->reload() ?? throw ApiError::notConnected();
-            if (($data['token'] ?? null) === $token && self::viaExtension($data)) {
+            $sameToken = ($data['token'] ?? null) === $token;
+            if ($sameToken && self::viaExtension($data) && ($data['tokenExp'] ?? null) === $cookieExp) {
                 return;
             }
-            $data['token'] = $token;
+            $data = self::withToken($data, $token, $cookieExp);
             $data['via'] = self::VIA_EXTENSION;
-            // O login no navegador pode ser de outra conta: o cache da sessão é refeito com o token novo.
-            unset($data['cache']);
+            if (!$sameToken) {
+                // O login no navegador pode ser de outra conta: o cache da sessão é refeito com o token novo.
+                unset($data['cache']);
+            }
             $session->write($data);
         });
     }
@@ -70,27 +130,26 @@ final class HostingerAuth
             if ($force) {
                 throw ApiError::renewedByExtension();
             }
-            if ((Jwt::expiry($token) ?? PHP_INT_MAX) > $now) {
+            if ((self::expiresAt($data) ?? PHP_INT_MAX) > $now) {
                 return $token;
             }
             throw ApiError::sessionExpired();
         }
-        if (!$force && (Jwt::expiry($token) ?? 0) - $now > self::THRESHOLD) {
+        if (!$force && (self::renewBy($data) ?? 0) - $now > self::THRESHOLD) {
             return $token;
         }
 
         return $session->withLock(function () use ($session, $now, $force): string {
             $data = $session->reload() ?? throw ApiError::notConnected();
             $token = (string) ($data['token'] ?? '');
-            $exp = Jwt::expiry($token) ?? 0;
+            $exp = self::renewBy($data) ?? 0;
             if (!$force && $exp - $now > self::THRESHOLD) {
                 return $token; // outra requisição já renovou
             }
             $new = $this->renew($token);
             if ($new !== null) {
-                $data['token'] = $new;
-                $session->write($data);
-                return $new;
+                $session->write(self::withToken($data, $new['token'], $new['exp']));
+                return $new['token'];
             }
             if ($exp <= $now) {
                 throw ApiError::sessionExpired();

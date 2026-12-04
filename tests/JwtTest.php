@@ -28,6 +28,23 @@ final class JwtTest extends TestCase
         self::assertFalse(Jwt::isWellFormed(TestJwt::make(1) . "\n"));
     }
 
+    public function testCookieExpiryAcceptsSecondsMillisecondsAndDates(): void
+    {
+        self::assertSame(1893456000, Jwt::cookieExpiry('1893456000'));
+        self::assertSame(1893456000, Jwt::cookieExpiry('1893456000123'));
+        self::assertSame(1893456000, Jwt::cookieExpiry('1893456000.75'));
+        self::assertSame(1893456000, Jwt::cookieExpiry('%221893456000%22'));
+        self::assertSame(1893456000, Jwt::cookieExpiry('2030-01-01T00:00:00Z'));
+        self::assertSame(1893456000, Jwt::cookieExpiry('Tue, 01 Jan 2030 00:00:00 GMT'));
+    }
+
+    public function testCookieExpiryIgnoresUnknownValues(): void
+    {
+        foreach ([null, '', '0', 'deleted', 'tomorrow', '+1 hour', '-5'] as $raw) {
+            self::assertNull(Jwt::cookieExpiry($raw), var_export($raw, true));
+        }
+    }
+
     public function testPayloadWithoutExpHasNoExpiry(): void
     {
         $t = 'eyJ0eXAiOiJKV1QifQ.' . rtrim(strtr(base64_encode('{"sub":"x"}'), '+/', '-_'), '=') . '.c2ln';

@@ -13,7 +13,9 @@ Http::handle(['POST'], static function (Request $req, Context $ctx): array {
         throw ApiError::rateLimited();
     }
     $token = Validate::jwt($req->get('token'));
-    $exp = Jwt::expiry($token);
+    // Validade do cookie jwt_exp lida pela extensão; sem ela (token colado), vale o exp do JWT.
+    $cookieExp = Validate::tokenExpiry($req->get('expiresAt'), $ctx->now());
+    $exp = $cookieExp ?? Jwt::expiry($token);
     if ($exp !== null && $exp <= $ctx->now()) {
         throw ApiError::invalid('Esse token já expirou. Entre no hPanel e copie um novo.');
     }
@@ -27,11 +29,10 @@ Http::handle(['POST'], static function (Request $req, Context $ctx): array {
         throw $e;
     }
 
-    $data = [
-        'token' => $token,
+    $data = HostingerAuth::withToken([
         'gaid' => DEFAULT_GAID,
         'cache' => ['servers' => ['at' => $ctx->now(), 'value' => $servers]],
-    ];
+    ], $token, $cookieExp);
     if ($req->flag('extension')) {
         $data['via'] = HostingerAuth::VIA_EXTENSION;
     }
