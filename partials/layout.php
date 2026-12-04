@@ -37,7 +37,7 @@ use HPanel\View;
     <main id="main" class="container" tabindex="-1">
         <?php require $bodyFile; ?>
     </main>
-    <div id="toasts" class="toasts"></div>
+    <div id="toasts" class="toasts" popover="manual"></div>
     <script type="application/json" id="boot"><?= $bootJson ?></script>
 </body>
 </html>

@@ -75,7 +75,6 @@ main.container { padding-block: var(--s5) var(--s7); }
 .session-slot[hidden] { display: none; }
 .session-pill { display: inline-flex; align-items: center; gap: 6px; height: 32px; padding: 0 var(--s3); border: 1px solid var(--border); border-radius: var(--r-pill); background: var(--surface); color: var(--text); font: 500 .82rem var(--font); cursor: pointer; white-space: nowrap; transition: border-color var(--t-fast), background var(--t-fast); }
 .session-pill:hover, .session-pill[aria-expanded='true'] { border-color: var(--border-strong); background: var(--surface-2); }
-.session-pill[aria-expanded='true']::after { display: none; }
 .session-pill .dot, .session-pop-title .dot { width: 8px; height: 8px; box-shadow: none; flex: none; }
 .session-pill-warn { border-color: color-mix(in srgb, var(--warn) 45%, var(--border)); }
 .session-pill-danger { border-color: color-mix(in srgb, var(--danger) 45%, var(--border)); color: var(--danger); }
@@ -256,7 +255,6 @@ textarea.input { resize: vertical; }
 .chart-danger { --chart: var(--danger); }
 .chart-head { display: flex; justify-content: space-between; align-items: center; gap: var(--s2); font-size: .85rem; color: var(--muted); }
 .chart-head [data-tip] { cursor: help; }
-.chart-head [data-tip]:hover::after { white-space: normal; width: 220px; left: 0; transform: none; }
 .chart-now { display: flex; align-items: baseline; gap: var(--s2); }
 .chart-now strong { font-size: 1.25rem; font-variant-numeric: tabular-nums; }
 .chart { position: relative; height: 72px; touch-action: pan-y; }
@@ -494,7 +492,8 @@ textarea.input { resize: vertical; }
 .dot-info { background: var(--info); }
 
 /* ===== Toasts ===== */
-.toasts { position: fixed; right: var(--s4); bottom: var(--s4); z-index: 60; display: grid; gap: var(--s2); width: min(380px, 100% - 2 * var(--s4)); }
+/* Popover sempre aberto (layout.php/toast.js): na camada superior, os avisos ficam acima de modais abertos. */
+.toasts { position: fixed; inset: auto var(--s4) var(--s4) auto; margin: 0; padding: 0; border: 0; background: none; color: inherit; overflow: visible; display: grid; gap: var(--s2); width: min(380px, 100% - 2 * var(--s4)); }
 .toast { display: flex; gap: var(--s2); align-items: flex-start; padding: var(--s3) var(--s4); border-radius: var(--r2); background: var(--surface); border: 1px solid var(--border); box-shadow: var(--shadow); animation: toast-in var(--t) ease-out; }
 .toast > span { flex: 1; }
 .toast .i { margin-top: 2px; }
@@ -515,11 +514,8 @@ textarea.input { resize: vertical; }
 .modal-body p { overflow-wrap: anywhere; }
 .modal-foot { display: flex; justify-content: flex-end; gap: var(--s2); padding: var(--s3) var(--s5) var(--s4); }
 
-/* ===== Tooltip ===== */
-[data-tip] { position: relative; }
-@media (hover: hover) {
-  [data-tip]:hover::after { content: attr(data-tip); position: absolute; top: calc(100% + 6px); left: 50%; transform: translateX(-50%); padding: 4px 8px; border-radius: var(--r1); background: var(--text); color: var(--bg); font-size: .75rem; white-space: nowrap; pointer-events: none; z-index: 30; }
-}
+/* ===== Tooltip (popover de tooltip.js, posicionado dentro da janela) ===== */
+.tip { position: fixed; inset: auto; margin: 0; max-width: min(280px, 100vw - 16px); padding: 4px 8px; border: 0; border-radius: var(--r1); background: var(--text); color: var(--bg); font-size: .75rem; line-height: 1.35; overflow: visible; pointer-events: none; }
 
 /* ===== Offline ===== */
 body.is-offline [data-action], body.is-offline .btn-primary { pointer-events: none; opacity: .5; }
