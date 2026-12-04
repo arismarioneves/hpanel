@@ -161,6 +161,86 @@ final class HostingerSourceTest extends TestCase
         $source->runCronJob('u1', 'd.com', 7, 'EfMQFV8kc7');
     }
 
+    public function testRegisteredDomainsMapKindsAndDropUnknownResources(): void
+    {
+        $http = new FakeTransport([self::ok(['status' => 200, 'success' => true, 'data' => [
+            ['resource_type' => 'domain', 'status' => 'active', 'title' => 'Loja.com.br', 'expires_at' => '2028-08-10 14:46:55'],
+            ['resource_type' => 'free_domain', 'status' => 'pending_setup', 'title' => 'gratis.com', 'expires_at' => null],
+            ['resource_type' => 'domain_transfer', 'status' => 'pending_setup', 'title' => 'vindo.com'],
+            ['resource_type' => 'hosting', 'status' => 'active', 'title' => 'nao-e-dominio'],
+            ['resource_type' => 'domain', 'status' => 'active', 'title' => ''],
+        ]])]);
+        self::assertSame([
+            ['domain' => 'loja.com.br', 'kind' => 'registered', 'status' => 'active', 'expiresAt' => '2028-08-10'],
+            ['domain' => 'gratis.com', 'kind' => 'free', 'status' => 'pending_setup', 'expiresAt' => null],
+            ['domain' => 'vindo.com', 'kind' => 'transfer', 'status' => 'pending_setup', 'expiresAt' => null],
+        ], (new HostingerSource($http, 't', ''))->registeredDomains());
+        self::assertStringContainsString('/api/domains/api/direct/resources/pro?', $http->calls[0]['url']);
+    }
+
+    public function testHostedDomainsKeepSitesAndFlagSubdomains(): void
+    {
+        $http = new FakeTransport([self::ok(['data' => [
+            ['vhost' => 'a.com', 'type' => 'main', 'orderId' => 7, 'isSubdomain' => false, 'isEnabled' => true],
+            ['vhost' => 'ead.a.com', 'type' => 'addon', 'orderId' => 7, 'isSubdomain' => true, 'isEnabled' => false],
+            ['vhost' => 'b.com', 'type' => 'builder', 'orderId' => 7],
+            ['vhost' => 'c.com', 'type' => 'parked', 'orderId' => '7'],
+        ]])]);
+        self::assertSame([
+            ['domain' => 'a.com', 'type' => 'main', 'orderId' => 7, 'isSubdomain' => false, 'enabled' => true],
+            ['domain' => 'ead.a.com', 'type' => 'addon', 'orderId' => 7, 'isSubdomain' => true, 'enabled' => false],
+        ], (new HostingerSource($http, 't', ''))->hostedDomains());
+        self::assertStringContainsString('types%5B%5D=parked', $http->calls[0]['url']);
+    }
+
+    public function testVerifyDomainReportsTxtOnlyWhenRequired(): void
+    {
+        $http = new FakeTransport([
+            self::ok(['data' => [['domain' => 'a.com', 'accessible' => true, 'txtToVerify' => '', 'error' => null]]]),
+            self::ok(['data' => [['domain' => 'b.com', 'accessible' => false, 'txtToVerify' => 'hostinger=abc']]]),
+            ['status' => 422, 'body' => '{"message":"The domain is invalid."}'],
+        ]);
+        $source = new HostingerSource($http, 't', '');
+        self::assertSame(['domain' => 'a.com', 'accessible' => true, 'txt' => null], $source->verifyDomain('a.com'));
+        self::assertSame(['domains' => ['a.com']], json_decode((string) $http->calls[0]['body'], true));
+        self::assertSame(['domain' => 'b.com', 'accessible' => false, 'txt' => 'hostinger=abc'], $source->verifyDomain('b.com'));
+        $this->expectExceptionObject(ApiError::invalid('The domain is invalid.'));
+        $source->verifyDomain('x.invalido');
+    }
+
+    public function testCreateWebsitePostsDomainToOrderOnboardings(): void
+    {
+        $http = new FakeTransport([['status' => 201, 'body' => '{}'], ['status' => 409, 'body' => '{}'], ['status' => 422, 'body' => '{}']]);
+        $source = new HostingerSource($http, 't', '');
+        $source->createWebsite(72737945, 'novo.com.br');
+        self::assertSame('POST', $http->calls[0]['method']);
+        self::assertStringContainsString('/api/wh-api/api/hapi/v1/orders/72737945/onboardings?', $http->calls[0]['url']);
+        self::assertSame(['domain' => 'novo.com.br'], json_decode((string) $http->calls[0]['body'], true));
+
+        foreach (['conflict', 'invalid_input'] as $code) {
+            try {
+                $source->createWebsite(72737945, 'novo.com.br');
+                self::fail('esperava ApiError');
+            } catch (ApiError $e) {
+                self::assertSame($code, $e->errorCode);
+            }
+        }
+    }
+
+    public function testWebsiteSetupStatusMapsHostingerStatuses(): void
+    {
+        $list = static fn(string $status): array => self::ok(['data' => [
+            ['domain' => 'outro.com', 'status' => 'failed'],
+            ['domain' => 'novo.com', 'status' => $status],
+        ]]);
+        $http = new FakeTransport([$list('failed:timeout'), $list('cancelled'), $list('activated'), $list('completed'), $list('in_progress'), self::ok(['data' => []])]);
+        $source = new HostingerSource($http, 't', '');
+        foreach (['failed', 'failed', 'done', 'done', 'pending', null] as $expected) {
+            self::assertSame($expected, $source->websiteSetupStatus(7, 'novo.com'));
+        }
+        self::assertStringContainsString('/hapi/v1/onboardings?orderId=7&domain=novo.com', $http->calls[0]['url']);
+    }
+
     public function testCreateCronJobPostsTimeAndCommand(): void
     {
         $http = new FakeTransport([['status' => 201, 'body' => '{"data":[]}']]);

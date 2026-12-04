@@ -17,7 +17,8 @@ Painel para gerenciar todos os seus sites da Hostinger em um só lugar, sem nave
 - **⚠️ Atenção** - Destaca servidores com disco ou inodes ≥ 80 % (≥ 90 % em vermelho)
 - **⭐ Favoritos** - Fixe os sites que você mais usa no topo do dashboard
 - **🔎 Busca Ctrl+K** - Paleta de busca rápida por sites e servidores em toda a conta
-- **🌐 Websites** - Domínios, subdomínios e addons de cada servidor
+- **🌐 Websites** - Domínios, subdomínios e addons de cada servidor; **Adicionar site** (vazio) com um domínio da conta ou outro domínio
+- **🗂️ Domínios** - Página com todos os domínios da conta: registrados na Hostinger (vencimento, grátis, em transferência) e os que têm site, com o servidor de cada um; filtros "Sem site", "Registrados fora" e "Vencendo"
 - **📁 Gerenciador de Arquivos** - Link direto para cada domínio ou para a raiz da conta (botão no topo do servidor)
 - **🗄️ Bancos de dados** - Aba **Bancos** com todos os bancos da conta e o site vinculado a cada um; na linha de cada site, os bancos dele. Criar (banco + usuário vinculados a um site), trocar senha, permissões, trocar o site vinculado, reparar, excluir e phpMyAdmin
 - **🌍 MySQL remoto** - Na aba **Bancos**: liberar e remover IPs (ou qualquer host) para conectar no MySQL de fora da Hostinger
@@ -38,7 +39,7 @@ Painel para gerenciar todos os seus sites da Hostinger em um só lugar, sem nave
 
 ## 🧪 Modo demonstração
 
-O botão **Ver demonstração** na página inicial abre o painel completo com dados fictícios (`lib/demo/fixtures.json`, domínios `.example`). Nenhuma chamada é feita à Hostinger e ações que alteram algo (versão PHP, chave SSH, Git, cron jobs, registros DNS) ficam indisponíveis. O **Assistente IA** responde sempre com uma resposta fictícia. Para sair, use **Conectar sua conta** ou **Sair do demo**.
+O botão **Ver demonstração** na página inicial abre o painel completo com dados fictícios (`lib/demo/fixtures.json`, domínios `.example`). Nenhuma chamada é feita à Hostinger e ações que alteram algo (versão PHP, chave SSH, Git, cron jobs, registros DNS, adicionar site) ficam indisponíveis. O **Assistente IA** responde sempre com uma resposta fictícia. Para sair, use **Conectar sua conta** ou **Sair do demo**.
 
 ## ⌨️ Busca Ctrl+K
 
@@ -93,6 +94,17 @@ O botão ✨ no topo abre a conversa com a **Kodee**, o assistente de IA do pró
 - A conversa fica na aba do navegador (`sessionStorage`) e é apagada ao sair, conectar outra conta ou clicar na lixeira. A própria Hostinger pode lembrar do contexto entre perguntas.
 - Se a Kodee transferir a conversa para o atendimento humano, continue pelo chat do hPanel.
 - Respostas de IA podem errar: confira antes de alterar algo no servidor.
+
+## 🗂️ Domínios e novos sites
+
+A página **Domínios** (ícone de globo no topo, ou "Domínios" no Ctrl+K) junta os domínios **registrados na Hostinger** com os que **têm site** em algum servidor da conta. Subdomínios aparecem como sites dentro de cada servidor, não nesta lista. Registrar, renovar ou transferir domínio continua no hPanel (botão **Registrar no hPanel**), porque envolve pagamento.
+
+**Adicionar site** (na página Domínios, no botão **Criar site** de um domínio sem site ou na aba **Sites** do servidor) cria um site **vazio** no servidor:
+
+- **Da conta**: um domínio da conta (registrado na Hostinger ou que já tem site), com um **subdomínio opcional** na frente — `loja` + `meusite.com` cria o site `loja.meusite.com`, que a Hostinger reconhece e vincula ao domínio da conta. Domínio que já tem site só aceita subdomínio; na página Domínios, o botão **Subdomínio** de cada linha abre direto nesse caso.
+- **Outro domínio**: qualquer domínio ou subdomínio. Se ele pertence a **outra conta da Hostinger**, a Hostinger exige um registro **TXT** no DNS dele; o painel mostra o valor e verifica de novo quando você pedir.
+- A Hostinger termina a configuração em segundo plano; o painel acompanha por até 4 min e avisa quando o site aparece no servidor. Domínio registrado fora da Hostinger só responde depois de apontar os nameservers (ou o registro A) para a Hostinger.
+- O limite de sites do plano vale: acima dele, a Hostinger recusa e a mensagem aparece no formulário.
 
 ## ⭐ Favoritos
 
@@ -244,6 +256,7 @@ O JWT do hPanel usa **sessão deslizante**: enquanto ainda não expirou de vez, 
 ```
 HPanel/
 ├── index.php            # Landing (sem sessão) ou dashboard: Atenção, Favoritos, servidores
+├── domains.php          # Domínios da conta (registrados e com site) e "Adicionar site"
 ├── connect.php          # Conectar: colar o token JWT
 ├── server.php           # Servidor em abas (visão geral, sites, bancos, cron jobs, ferramentas)
 ├── settings.php         # Configurações (sessão, renovar, sair, tema)
@@ -264,6 +277,7 @@ HPanel/
 │   │   ├── palette.js   # Busca Ctrl+K (+ fuzzy.js)
 │   │   ├── favorites.js # Favoritos (localStorage)
 │   │   ├── attention.js # Seção Atenção
+│   │   ├── add-site.js  # Modal "Adicionar site" (+ domains-view.js: junção e filtros de domínios)
 │   │   ├── swr.js       # Cache stale-while-revalidate (sessionStorage)
 │   │   ├── chart.js     # Gráficos SVG da visão geral (sem biblioteca)
 │   │   ├── cron.js      # Aba Cron jobs (+ cron-expr.js: presets, validação e descrição; cron-run.js: acompanhamento do "Executar agora")
@@ -321,6 +335,10 @@ O dashboard usa APIs internas do hPanel (não oficiais):
 - `/api/dns/v1/direct/zone/resource-records` - Zona DNS do domínio (GET lista; PATCH grava, com `overwrite` na edição; DELETE remove por nome + tipo)
 - `/api/dns/v1/direct/nameservers` - Nameservers do domínio
 - `/api/wh-api/api/hapi/v1/accounts/{username}/file-browser-link` - Gerenciador de arquivos (com `vhost` = pasta do site; sem = raiz da conta)
+- `/api/domains/api/direct/resources/pro` - Domínios registrados na Hostinger (comprados, grátis e em transferência)
+- `/api/wh-api/api/hapi/v1/domains` - Domínios com site nos servidores (`types[]=main|addon|parked`)
+- `/api/wh-api/api/hapi/v1/domains/verify-ownership` - Se o domínio pode receber site nesta conta (`txtToVerify` quando é de outra conta)
+- `/api/wh-api/api/hapi/v1/orders/{orderId}/onboardings` - Cria site vazio (POST `{domain}`; 409 se já existe); `/hapi/v1/onboardings?orderId=&domain=` acompanha
 - `/api/message-hub/api/v2/jwt/conversation` - Assistente de IA (Kodee): POST com a pergunta e `current_url` (contexto do site); resposta em `text/event-stream`
 
 ### Limitações

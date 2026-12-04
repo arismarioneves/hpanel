@@ -96,6 +96,17 @@ final class DemoSourceTest extends TestCase
         (new DemoSource())->account('x', 'x.example', 123);
     }
 
+    public function testDemoDomainsComeFromFixturesAndServers(): void
+    {
+        $demo = new DemoSource();
+        $hosted = $demo->hostedDomains();
+        self::assertContains(['domain' => 'loja.aurora.example', 'type' => 'addon', 'orderId' => 900001, 'isSubdomain' => true, 'enabled' => true], $hosted);
+        self::assertContains('marca-nova.example', array_column($demo->registeredDomains(), 'domain'));
+        self::assertNotContains('marca-nova.example', array_column($hosted, 'domain'), 'demo tem domínio registrado sem site');
+        self::assertSame('hostinger-verification=demo-0f3c9a', $demo->verifyDomain('outra-conta.example')['txt']);
+        self::assertNull($demo->verifyDomain('marca-nova.example')['txt']);
+    }
+
     public function testDemoAssistantStreamsAFictitiousReplyAboutTheSite(): void
     {
         foreach ([['aurora.example', '**aurora.example**'], [null, 'a sua conta']] as [$domain, $expected]) {
@@ -135,6 +146,7 @@ final class DemoSourceTest extends TestCase
         yield 'create cron' => [static fn(DemoSource $d) => $d->createCronJob('u900001', 'aurora.example', 900001, '0 0 * * *', 'echo oi')];
         yield 'delete cron' => [static fn(DemoSource $d) => $d->deleteCronJob('u900001', 'aurora.example', 900001, 'DemoCron01')];
         yield 'run cron' => [static fn(DemoSource $d) => $d->runCronJob('u900001', 'aurora.example', 900001, 'DemoCron01')];
+        yield 'create website' => [static fn(DemoSource $d) => $d->createWebsite(900001, 'marca-nova.example')];
         yield 'save dns' => [static fn(DemoSource $d) => $d->saveDnsRecords('aurora.example', 'www', 'A', 3600, ['203.0.113.10'], false)];
         yield 'delete dns' => [static fn(DemoSource $d) => $d->deleteDnsRecords('aurora.example', 'www', 'A')];
     }

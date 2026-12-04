@@ -89,6 +89,7 @@ function commands() {
   return [
     { id: 'cmd:theme', kind: 'cmd', icon: 'moon', text: 'Alternar tema', sub: 'Claro ou escuro', run: () => { toggleTheme(); close(); } },
     { id: 'cmd:settings', kind: 'cmd', icon: 'settings', text: 'Configurações', sub: 'Conexão e tema', run: () => go('settings') },
+    { id: 'cmd:domains', kind: 'cmd', icon: 'globe', text: 'Domínios', sub: 'Registrados e com site, adicionar site', run: () => go('domains') },
     { id: 'cmd:logout', kind: 'cmd', icon: 'logout', text: demo ? 'Sair do demo' : 'Sair', sub: 'Encerrar a sessão', run: runLogout },
   ];
 }

@@ -1107,6 +1107,18 @@
       ]
     }
   },
+  "registeredDomains": [
+    { "domain": "aurora.example", "kind": "registered", "status": "active", "expiresAt": "2027-03-14" },
+    { "domain": "cafe-do-porto.example", "kind": "registered", "status": "active", "expiresAt": "2026-12-20" },
+    { "domain": "estudio-norte.example", "kind": "registered", "status": "active", "expiresAt": "2027-08-02" },
+    { "domain": "pet-feliz.example", "kind": "registered", "status": "active", "expiresAt": "2027-01-30" },
+    { "domain": "nordic-tech.example", "kind": "registered", "status": "active", "expiresAt": "2028-05-11" },
+    { "domain": "marca-nova.example", "kind": "registered", "status": "active", "expiresAt": "2027-11-09" },
+    { "domain": "loja-inverno.example", "kind": "registered", "status": "active", "expiresAt": "2027-06-21" },
+    { "domain": "consultoria-ramos.example", "kind": "free", "status": "active", "expiresAt": "2027-02-03" },
+    { "domain": "brinde-gratis.example", "kind": "free", "status": "pending_setup", "expiresAt": null },
+    { "domain": "vindo-de-fora.example", "kind": "transfer", "status": "pending_setup", "expiresAt": null }
+  ],
   "assistant": {
     "progress": [
       "Entendendo a pergunta",

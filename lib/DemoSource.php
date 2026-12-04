@@ -245,6 +245,46 @@ final class DemoSource implements DataSource
         $onEvent(['type' => 'done', 'text' => $text, 'handoff' => false]);
     }
 
+    public function registeredDomains(): array
+    {
+        return $this->fx['registeredDomains'];
+    }
+
+    /** Derivado dos sites dos servidores fictícios: subdomínios ficam como addon com `isSubdomain`. */
+    public function hostedDomains(): array
+    {
+        $hosted = [];
+        foreach ($this->fx['servers'] as $server) {
+            foreach ($server['websites'] as $site) {
+                $hosted[] = [
+                    'domain' => $site['domain'],
+                    'type' => $site['vhostType'] === 'main' ? 'main' : 'addon',
+                    'orderId' => $server['orderId'],
+                    'isSubdomain' => $site['vhostType'] === 'subdomain',
+                    'enabled' => $site['status'] === 'enabled',
+                ];
+            }
+        }
+        return $hosted;
+    }
+
+    /** `outra-conta.example` simula um domínio de outra conta Hostinger (pede TXT). */
+    public function verifyDomain(string $domain): array
+    {
+        $txt = $domain === 'outra-conta.example' ? 'hostinger-verification=demo-0f3c9a' : null;
+        return ['domain' => $domain, 'accessible' => $txt === null, 'txt' => $txt];
+    }
+
+    public function createWebsite(int $orderId, string $domain): void
+    {
+        throw self::blocked();
+    }
+
+    public function websiteSetupStatus(int $orderId, string $domain): ?string
+    {
+        return null;
+    }
+
     private function pause(int $steps): void
     {
         if ($this->typingDelayMs > 0) {

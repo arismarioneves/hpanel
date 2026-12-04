@@ -28,6 +28,8 @@ final class HostingerSource implements DataSource
     ];
     /** Situação de execução da tarefa cron; `unknown` (ou ausente) vira null. */
     private const CRON_STATUSES = ['running', 'idle', 'never_ran'];
+    /** `resource_type` dos domínios registrados na Hostinger → tipo exibido pelo painel. */
+    private const DOMAIN_KINDS = ['domain' => 'registered', 'free_domain' => 'free', 'domain_transfer' => 'transfer'];
 
     public function __construct(private HttpTransport $http, private string $token, private string $gaid)
     {
@@ -397,6 +399,99 @@ final class HostingerSource implements DataSource
     public function deleteGitKey(string $username, string $domain, int $orderId): void
     {
         $this->json('DELETE', self::accountPath($username) . '/git-key', self::scope($username, $domain, $orderId));
+    }
+
+    public function registeredDomains(): array
+    {
+        $data = $this->json('GET', '/api/domains/api/direct/resources/pro')['data'] ?? [];
+        $domains = [];
+        foreach (is_array($data) ? $data : [] as $r) {
+            $kind = is_array($r) ? (self::DOMAIN_KINDS[$r['resource_type'] ?? ''] ?? null) : null;
+            if ($kind === null || !is_string($r['title'] ?? null) || $r['title'] === '') {
+                continue;
+            }
+            $expires = self::str($r['expires_at'] ?? null);
+            $domains[] = [
+                'domain' => strtolower($r['title']),
+                'kind' => $kind,
+                'status' => (string) ($r['status'] ?? ''),
+                'expiresAt' => $expires !== null && preg_match('/^\d{4}-\d{2}-\d{2}/', $expires) === 1 ? substr($expires, 0, 10) : null,
+            ];
+        }
+        return $domains;
+    }
+
+    public function hostedDomains(): array
+    {
+        $query = '?types%5B%5D=main&types%5B%5D=addon&types%5B%5D=parked&includePreviewDomains=0';
+        $data = $this->json('GET', '/api/wh-api/api/hapi/v1/domains' . $query)['data'] ?? [];
+        $domains = [];
+        foreach (is_array($data) ? $data : [] as $d) {
+            if (!is_array($d) || !is_string($d['vhost'] ?? null) || !in_array($d['type'] ?? null, ['main', 'addon', 'parked'], true) || !is_int($d['orderId'] ?? null)) {
+                continue;
+            }
+            $domains[] = [
+                'domain' => strtolower($d['vhost']),
+                'type' => $d['type'],
+                'orderId' => $d['orderId'],
+                'isSubdomain' => ($d['isSubdomain'] ?? false) === true,
+                'enabled' => ($d['isEnabled'] ?? true) !== false,
+            ];
+        }
+        return $domains;
+    }
+
+    public function verifyDomain(string $domain): array
+    {
+        $r = $this->raw('POST', '/api/wh-api/api/hapi/v1/domains/verify-ownership', [], ['domains' => [$domain]]);
+        if ($r['status'] >= 400 && $r['status'] < 500 && $r['status'] !== 401) {
+            throw ApiError::invalid(self::reason($r['json']) ?? 'A Hostinger não aceita esse domínio. Confira se ele está escrito certo.');
+        }
+        if ($r['status'] < 200 || $r['status'] >= 300) {
+            $this->fail($r['status'], 'POST verify-ownership');
+        }
+        $item = $r['json']['data'][0] ?? null;
+        if (!is_array($item)) {
+            $this->fail(502, 'POST verify-ownership');
+        }
+        return [
+            'domain' => $domain,
+            'accessible' => ($item['accessible'] ?? false) === true,
+            'txt' => self::str($item['txtToVerify'] ?? null),
+        ];
+    }
+
+    public function createWebsite(int $orderId, string $domain): void
+    {
+        $r = $this->raw('POST', "/api/wh-api/api/hapi/v1/orders/{$orderId}/onboardings", [], ['domain' => $domain]);
+        if ($r['status'] >= 200 && $r['status'] < 300) {
+            return;
+        }
+        if ($r['status'] === 409) {
+            throw ApiError::conflict('Esse domínio já tem um site (ou uma criação em andamento) nesta conta.');
+        }
+        if ($r['status'] >= 400 && $r['status'] < 500 && $r['status'] !== 401) {
+            throw ApiError::invalid(self::reason($r['json']) ?? 'A Hostinger recusou criar o site. Confira o domínio e o limite de sites do plano.');
+        }
+        $this->fail($r['status'], 'POST onboardings');
+    }
+
+    public function websiteSetupStatus(int $orderId, string $domain): ?string
+    {
+        $query = '?orderId=' . $orderId . '&domain=' . rawurlencode($domain);
+        $data = $this->json('GET', '/api/wh-api/api/hapi/v1/onboardings' . $query)['data'] ?? [];
+        foreach (is_array($data) ? $data : [] as $o) {
+            if (is_array($o) && strtolower((string) ($o['domain'] ?? '')) === $domain) {
+                // A Hostinger às vezes anexa detalhes depois de `:` (`failed:timeout`).
+                $status = strtok((string) ($o['status'] ?? ''), ':');
+                return match ($status) {
+                    'failed', 'cancelled' => 'failed',
+                    'completed', 'activated' => 'done',
+                    default => 'pending',
+                };
+            }
+        }
+        return null;
     }
 
     public function dnsZone(string $domain): array

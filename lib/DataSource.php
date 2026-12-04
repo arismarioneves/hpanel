@@ -131,4 +131,30 @@ interface DataSource
      * @param callable(array): void $onEvent
      */
     public function assistant(string $message, ?string $domain, callable $onEvent): void;
+
+    /**
+     * Domínios registrados na Hostinger (o "pool" da conta): `kind` registered (comprado), free (grátis do plano)
+     * ou transfer (em transferência); `status` como a Hostinger informa (active, pending_setup…); `expiresAt` = AAAA-MM-DD.
+     * @return list<array{domain:string, kind:string, status:string, expiresAt:?string}>
+     */
+    public function registeredDomains(): array;
+
+    /**
+     * Domínios com site em algum servidor da conta (principal, addon ou estacionado), registrados ou não na Hostinger.
+     * @return list<array{domain:string, type:string, orderId:int, isSubdomain:bool, enabled:bool}>
+     */
+    public function hostedDomains(): array;
+
+    /**
+     * Se o domínio pode receber um site desta conta. `txt` = valor do registro TXT que a Hostinger exige
+     * quando o domínio pertence a outra conta Hostinger (null = não precisa).
+     * @return array{domain:string, accessible:bool, txt:?string}
+     */
+    public function verifyDomain(string $domain): array;
+
+    /** Cria um site vazio com o domínio no servidor; a Hostinger termina a configuração em segundo plano. */
+    public function createWebsite(int $orderId, string $domain): void;
+
+    /** Criação do site `domain` no servidor: pending | done | failed; null = nenhuma registrada. */
+    public function websiteSetupStatus(int $orderId, string $domain): ?string;
 }

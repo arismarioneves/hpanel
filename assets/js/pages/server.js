@@ -14,6 +14,7 @@ import { openDnsModal } from '../dns.js';
 import { openPhpModal } from '../php.js';
 import { mountDatabases, remoteMysqlSection } from '../databases.js';
 import { renderCron } from '../cron.js';
+import { openAddSiteModal } from '../add-site.js';
 import * as favs from '../favorites.js';
 
 const { orderId } = boot();
@@ -327,7 +328,11 @@ function renderSites(p) {
     for (const g of groupSites(shown)) list.append(siteRow(g.site, g.children));
   }
 
-  p.append(h('div', { class: 'toolbar' }, h('label', { class: 'search-box' }, icon('search'), input), chips), list);
+  const add = h('button', {
+    type: 'button', class: 'btn btn-primary btn-sm',
+    on: { click: () => openAddSiteModal({ orderId, onCreated: () => init(true) }) },
+  }, icon('plus'), 'Adicionar site');
+  p.append(h('div', { class: 'toolbar' }, h('label', { class: 'search-box' }, icon('search'), input), chips, add), list);
   draw();
 }
 

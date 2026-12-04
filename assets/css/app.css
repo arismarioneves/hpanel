@@ -326,6 +326,26 @@ textarea.input { resize: vertical; }
 .db-actions { display: flex; flex-wrap: wrap; gap: var(--s1); justify-content: flex-end; align-items: center; }
 .db-foot { display: flex; justify-content: flex-start; margin-top: var(--s3); }
 
+/* ===== Domínios ===== */
+.domain-list { list-style: none; margin: 0; padding: 0; border: 1px solid var(--border); border-radius: var(--r2); background: var(--surface); }
+.domain { display: grid; grid-template-columns: minmax(220px, 2fr) minmax(0, 3fr) auto; gap: var(--s2) var(--s4); align-items: center; padding: var(--s3) var(--s4); border-top: 1px solid var(--border); }
+.domain:first-child { border-top: 0; }
+.domain-id { display: grid; gap: 2px; min-width: 0; }
+.domain-reg { color: var(--muted); font-size: .8rem; }
+.domain-reg-warn { color: var(--warn); }
+.domain-reg-danger { color: var(--danger); }
+.domain-reg-info { color: var(--info); }
+.domain-sites { display: grid; gap: var(--s1); min-width: 0; font-size: .9rem; }
+.domain-sites a { overflow-wrap: anywhere; }
+.domain-actions { display: flex; justify-content: flex-end; }
+.domain-foot { margin-top: var(--s3); }
+.txt-value { overflow-wrap: anywhere; font-size: .82rem; }
+.input-group .sub-input { flex: 0 1 38%; }
+@media (max-width: 639px) {
+  .domain { grid-template-columns: minmax(0, 1fr) auto; }
+  .domain-sites { grid-column: 1 / -1; grid-row: 2; }
+}
+
 /* ===== Formulários em modal ===== */
 .modal-actions { display: flex; justify-content: flex-end; gap: var(--s2); padding-top: var(--s2); }
 .input-group { display: flex; gap: var(--s1); align-items: center; }
