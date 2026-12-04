@@ -13,6 +13,11 @@
         </div>
     </section>
 
+    <section id="accessCard" class="card stack" aria-labelledby="accessTitle" hidden>
+        <h2 id="accessTitle">Contas compartilhadas</h2>
+        <div id="accessBody" class="stack" aria-live="polite"></div>
+    </section>
+
     <section class="card stack" aria-labelledby="themeTitle">
         <h2 id="themeTitle">Tema</h2>
         <div class="segmented" role="radiogroup" aria-labelledby="themeTitle">

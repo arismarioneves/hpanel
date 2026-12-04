@@ -121,6 +121,15 @@ final class HostingerAuth
         });
     }
 
+    /** JWT (e validade do jwt_exp) emitido pela própria Hostinger numa troca de conta: substitui o atual, que deixou de valer. */
+    public function replace(Session $session, string $token, ?int $cookieExp): void
+    {
+        $session->withLock(function () use ($session, $token, $cookieExp): void {
+            $data = $session->reload() ?? throw ApiError::notConnected();
+            $session->write(self::withToken($data, $token, $cookieExp));
+        });
+    }
+
     /** Devolve um token utilizável, renovando-o (com lock) quando preciso. */
     public function ensureFresh(Session $session, int $now, bool $force = false): string
     {

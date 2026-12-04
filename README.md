@@ -33,6 +33,7 @@ Painel para gerenciar todos os seus sites da Hostinger em um só lugar, sem nave
 - **✨ Assistente IA** - Painel lateral (botão ✨ no topo) para conversar com a Kodee, a IA da Hostinger, com a resposta aparecendo enquanto é escrita; na página de um servidor, a pergunta vai com o contexto do site principal dele
 - **⏱️ Sessão** - Indicador no cabeçalho com a validade da sessão (cookie `jwt_exp` da Hostinger, quando disponível); renovação automática e em 1 clique
 - **🧩 Conectar via extensão** - Opcional: a extensão HPanel Conector traz o token da sua sessão no hPanel (login só no site da Hostinger) e o mantém renovado junto com ela
+- **🤝 Contas compartilhadas** - Em Configurações, quando outra conta Hostinger lhe deu acesso: **Gerenciar serviços** dela e **Sair** para voltar à sua; enquanto isso, um aviso no topo mostra de quem são os serviços exibidos
 - **🌓 Tema** - Claro, escuro ou seguir o sistema (em Configurações)
 
 ---
@@ -259,7 +260,7 @@ HPanel/
 ├── domains.php          # Domínios da conta (registrados e com site) e "Adicionar site"
 ├── connect.php          # Conectar: colar o token JWT
 ├── server.php           # Servidor em abas (visão geral, sites, bancos, cron jobs, ferramentas)
-├── settings.php         # Configurações (sessão, renovar, sair, tema)
+├── settings.php         # Configurações (sessão, renovar, sair, contas compartilhadas, tema)
 ├── download-extension.php  # Entrega a pasta extension/ como .zip
 ├── extension/           # Extensão HPanel Conector (Manifest V3; servida só pelo .zip)
 ├── config.exemplo.php   # Modelo de configuração local
@@ -288,6 +289,7 @@ HPanel/
 │   │   ├── session-pill.js / session-status.js  # Validade do token
 │   │   ├── jwt.js       # Leitura/validação do token colado
 │   │   ├── extension.js # Ponte com a extensão (postMessage)
+│   │   ├── managing.js  # Aviso de conta gerenciada e entrar/sair do gerenciamento
 │   │   └── demo.js      # Botão "Ver demonstração"
 │   ├── img/             # Imagens (preview do dashboard)
 │   ├── fonts/           # Fonte Inter local
@@ -328,6 +330,8 @@ O dashboard usa APIs internas do hPanel (não oficiais):
 - `/api/wh-api/api/hapi/v1/accounts/{username}/databases/remote-connections` - MySQL remoto (GET lista; `/{db}/remote-connections` POST/DELETE com `ip`)
 - `/api/wh-api/api/hapi/v1/accounts/{username}/vhosts/{domain}/php/version` - Versão PHP
 - `/api/wh-api/api/hapi/v1/accounts/{username}/git-key` - Chave SSH de Git (GET/POST/DELETE)
+- `/api/auth/api/external/v1/profile` - Perfil; `access.manager` preenchido indica que outra conta está sendo gerenciada (o e-mail exibido é o `contact.email` dela)
+- `/api/auth/api/external/v1/access` - Contas que deram acesso a você (`managed_by_me`); POST `/{id}/impersonate` passa a gerenciar uma delas e POST `/exit-impersonation` volta para a sua. As duas respondem com um cookie `jwt` novo e invalidam o anterior; conectado pela extensão, quem faz essas chamadas é a extensão, no navegador
 - `/api/auth/api/external/v1/auth/refresh` - Renovação do JWT (sessão deslizante); com a extensão, chamada pelo navegador, não pelo servidor
 - `/api/wh-api/api/hapi/v1/accounts/{username}/metrics/lve` - Séries de CPU, memória, I/O, IOPS, PHP workers e processos
 - `/api/wh-api/api/hapi/v1/accounts/{username}/malware/overview` - Status do antimalware
@@ -346,8 +350,9 @@ O dashboard usa APIs internas do hPanel (não oficiais):
 - As APIs podem mudar sem aviso (são internas)
 - Tokens JWT expiram após ~1 hora (mitigado pela renovação manual/automática)
 - Se o token expirar de vez sem renovar, é preciso recolar o JWT via login
-- A extensão é instalada em modo desenvolvedor (não está na Chrome Web Store) e não se atualiza sozinha: baixe o .zip de novo após atualizar o painel
+- A extensão é instalada em modo desenvolvedor (não está na Chrome Web Store) e não se atualiza sozinha: baixe o .zip de novo após atualizar o painel (trocar de conta compartilhada exige a versão 1.1.0 ou superior)
 - O assistente de IA usa a resposta em stream: se o servidor web ou um proxy segurar a saída do PHP (buffer, gzip), a resposta aparece só no fim, de uma vez
+- Conectado com token colado, a troca de conta compartilhada é feita pelo servidor e invalida o token anterior: se ele foi copiado do seu navegador, o login no hPanel desse navegador cai
 - O DELETE da chave SSH não é documentado pelo hPanel; se a API rejeitar, a mensagem de erro é exibida e a chave permanece intacta
 
 ---

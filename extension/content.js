@@ -37,10 +37,10 @@
     return json.data;
   }
 
-  async function ask(cmd) {
+  async function ask(cmd, extra = {}) {
     let res;
     try {
-      res = await chrome.runtime.sendMessage({ cmd });
+      res = await chrome.runtime.sendMessage({ ...extra, cmd });
     } catch {
       throw failure('extension_error', 'A extensão não respondeu. Recarregue a página e tente de novo.');
     }
@@ -93,6 +93,13 @@
       if (!session.token) throw failure('login_required', 'Entre no hPanel neste navegador para continuar.');
       return api('token', sessionBody(session));
     },
+    // Troca de conta compartilhada no navegador (accessId null = voltar para a própria conta).
+    async switchAccount(msg) {
+      const accessId = Number.isSafeInteger(msg.accessId) && msg.accessId > 0 ? msg.accessId : null;
+      const session = await ask('switchAccount', { accessId });
+      if (!session.token) throw failure('login_required', 'Entre no hPanel neste navegador para continuar.');
+      return api('token', sessionBody(session));
+    },
   };
 
   window.addEventListener('message', async (event) => {
@@ -105,7 +112,7 @@
     }
     if (!Object.hasOwn(actions, msg.type) || typeof msg.id !== 'string') return;
     try {
-      post({ type: 'result', id: msg.id, ok: true, data: await actions[msg.type]() });
+      post({ type: 'result', id: msg.id, ok: true, data: await actions[msg.type](msg) });
     } catch (err) {
       post({ type: 'result', id: msg.id, ok: false, code: err.code || 'extension_error', message: err.message || 'A extensão não conseguiu concluir.' });
     }

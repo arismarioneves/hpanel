@@ -7,6 +7,7 @@ namespace HPanel\Tests;
 use HPanel\ApiError;
 use HPanel\HostingerSource;
 use HPanel\Tests\Support\FakeTransport;
+use HPanel\Tests\Support\TestJwt;
 use PHPUnit\Framework\TestCase;
 
 final class HostingerSourceTest extends TestCase
@@ -674,5 +675,67 @@ Deployment finished"]])]);
             self::assertStringNotContainsString('interno', $e->getMessage());
         }
         self::assertSame([['type' => 'text', 'text' => 'Começando', 'reset' => false]], $events);
+    }
+
+    public function testAccountAccessListsOnlyActiveAccessesWithServiceCount(): void
+    {
+        $http = new FakeTransport([
+            self::ok(['data' => ['contact' => ['email' => 'eu@a.com'], 'access' => ['is_access_manager' => false, 'manager' => null]]]),
+            self::ok(['data' => ['managing_me' => [], 'managed_by_me' => [
+                ['id' => 11, 'email' => 'cliente@a.com', 'status' => 'active', 'allowed_orders' => ['m_1', 'Az2', 'Az3']],
+                ['id' => 12, 'email' => 'pendente@a.com', 'status' => 'pending', 'allowed_orders' => ['m_9']],
+                ['id' => '13', 'email' => 'malformado@a.com', 'status' => 'active'],
+            ]]]),
+        ]);
+        $access = (new HostingerSource($http, 't', ''))->accountAccess();
+
+        self::assertSame(['managing' => null, 'accesses' => [['id' => 11, 'email' => 'cliente@a.com', 'services' => 3]]], $access);
+        self::assertStringContainsString('/api/auth/api/external/v1/profile', $http->calls[0]['url']);
+        self::assertStringContainsString('/api/auth/api/external/v1/access?', $http->calls[1]['url']);
+    }
+
+    public function testAccountAccessWhileManagingReportsTheManagedEmailWithoutListing(): void
+    {
+        $http = new FakeTransport([
+            self::ok(['data' => ['contact' => ['email' => 'cliente@a.com'], 'access' => ['is_access_manager' => true, 'manager' => ['id' => '99']]]]),
+        ]);
+        $access = (new HostingerSource($http, 't', ''))->accountAccess();
+
+        self::assertSame(['managing' => 'cliente@a.com', 'accesses' => []], $access);
+        self::assertCount(1, $http->calls);
+    }
+
+    public function testManageAndExitPostToTheAccessPathsAndReturnTheIssuedToken(): void
+    {
+        $managing = TestJwt::make(2000000000);
+        $own = TestJwt::make(2000000001);
+        $http = new FakeTransport([
+            ['status' => 200, 'body' => '{"success":true,"data":null}', 'cookies' => ['jwt' => $managing, 'jwt_exp' => '2000086400']],
+            ['status' => 200, 'body' => '{"success":true,"data":null}', 'cookies' => ['jwt' => $own]],
+        ]);
+        $s = new HostingerSource($http, 't', '');
+        self::assertSame(['token' => $managing, 'exp' => 2000086400], $s->manageAccount(1892605));
+        self::assertSame(['token' => $own, 'exp' => null], $s->exitManagedAccount());
+
+        $seen = array_map(static fn(array $c): string => $c['method'] . ' ' . strtok(substr($c['url'], strlen(HostingerSource::BASE)), '?'), $http->calls);
+        self::assertSame([
+            'POST /api/auth/api/external/v1/access/1892605/impersonate',
+            'POST /api/auth/api/external/v1/access/exit-impersonation',
+        ], $seen);
+    }
+
+    public function testSwitchWithoutAUsableCookieReturnsNoToken(): void
+    {
+        $http = new FakeTransport([['status' => 204], ['status' => 200, 'body' => '{}', 'cookies' => ['jwt' => 'deleted']]]);
+        $s = new HostingerSource($http, 't', '');
+        self::assertNull($s->manageAccount(5));
+        self::assertNull($s->exitManagedAccount());
+    }
+
+    public function testManageRefusalSurfacesTheMessageFromHostinger(): void
+    {
+        $http = new FakeTransport([['status' => 422, 'body' => '{"message":"Access is not active"}']]);
+        $this->expectExceptionObject(ApiError::invalid('Access is not active'));
+        (new HostingerSource($http, 't', ''))->manageAccount(5);
     }
 }

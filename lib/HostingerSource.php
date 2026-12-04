@@ -14,6 +14,8 @@ final class HostingerSource implements DataSource
     private const KEY_EXISTS = 9999;
     /** Zona DNS do cliente: leitura, gravação (PATCH) e exclusão (DELETE) no mesmo caminho. */
     private const DNS_PATH = '/api/dns/v1/direct/zone/resource-records';
+    /** Compartilhamento de conta: listagem, entrada (`/<id>/impersonate`) e saída. */
+    private const ACCESS_PATH = '/api/auth/api/external/v1/access';
     /** Séries LVE (CloudLinux) devolvidas por metrics/lve, na ordem exibida. */
     public const METRICS = ['cpu', 'memory', 'ep', 'nproc', 'io', 'iops'];
     /** Conversa com o assistente de IA (Kodee): a resposta chega em text/event-stream. */
@@ -51,6 +53,53 @@ final class HostingerSource implements DataSource
     public function account(string $username, string $domain, int $orderId): array
     {
         return $this->json('GET', '/api/rest-hosting/v3/account', self::scope($username, $domain, $orderId))['data'] ?? [];
+    }
+
+    public function accountAccess(): array
+    {
+        $profile = $this->json('GET', '/api/auth/api/external/v1/profile')['data'] ?? [];
+        // Gerenciando outra conta, o perfil passa a ser o dela e `access.manager` aponta para quem gerencia.
+        if (is_array($profile['access']['manager'] ?? null)) {
+            $email = self::str($profile['contact']['email'] ?? null);
+            return ['managing' => $email ?? 'outra conta', 'accesses' => []];
+        }
+        $managed = $this->json('GET', self::ACCESS_PATH)['data']['managed_by_me'] ?? [];
+        $accesses = [];
+        foreach (is_array($managed) ? $managed : [] as $a) {
+            if (!is_array($a) || ($a['status'] ?? null) !== 'active' || !is_int($a['id'] ?? null) || !is_string($a['email'] ?? null)) {
+                continue;
+            }
+            $accesses[] = [
+                'id' => $a['id'],
+                'email' => $a['email'],
+                'services' => is_array($a['allowed_orders'] ?? null) ? count($a['allowed_orders']) : 0,
+            ];
+        }
+        return ['managing' => null, 'accesses' => $accesses];
+    }
+
+    public function manageAccount(int $accessId): ?array
+    {
+        return self::issuedToken($this->mutate('POST', self::ACCESS_PATH . '/' . $accessId . '/impersonate', [], null, 'A Hostinger recusou o acesso a essa conta.'));
+    }
+
+    public function exitManagedAccount(): ?array
+    {
+        return self::issuedToken($this->mutate('POST', self::ACCESS_PATH . '/exit-impersonation', [], null, 'A Hostinger recusou a saída da conta gerenciada.'));
+    }
+
+    /**
+     * JWT novo que a Hostinger grava nos cookies `jwt` e `jwt_exp` ao trocar de conta.
+     * @return array{token:string, exp:?int}|null
+     */
+    private static function issuedToken(array $r): ?array
+    {
+        $token = $r['cookies']['jwt'] ?? null;
+        if (!is_string($token) || !Jwt::isWellFormed($token)) {
+            return null;
+        }
+        $exp = $r['cookies']['jwt_exp'] ?? null;
+        return ['token' => $token, 'exp' => is_string($exp) ? Jwt::cookieExpiry($exp) : null];
     }
 
     public function databases(string $username, string $domain, int $orderId, bool $onlyDomain): array
@@ -645,7 +694,7 @@ final class HostingerSource implements DataSource
         return vsprintf('%s%s-%s-%s-%s-%s%s%s', str_split(bin2hex($b), 4));
     }
 
-    /** @return array{status:int, json:?array} */
+    /** @return array{status:int, json:?array, cookies:array<string,string>} */
     private function raw(string $method, string $path, array $headers = [], ?array $body = null): array
     {
         $base = [
@@ -662,7 +711,7 @@ final class HostingerSource implements DataSource
         $payload = $method === 'GET' ? null : json_encode($body ?? new \stdClass());
         $r = $this->http->send($method, $url, array_merge($base, $headers), 'jwt=' . $this->token . '; language=pt_BR', $payload);
         $json = $r['body'] !== null && $r['body'] !== '' ? json_decode($r['body'], true) : null;
-        return ['status' => $r['status'], 'json' => is_array($json) ? $json : null];
+        return ['status' => $r['status'], 'json' => is_array($json) ? $json : null, 'cookies' => $r['cookies'] ?? []];
     }
 
     private function json(string $method, string $path, array $headers = [], ?array $body = null): array
@@ -678,12 +727,14 @@ final class HostingerSource implements DataSource
     /**
      * Mutação sem corpo útil na resposta (a Hostinger devolve 204). 4xx (exceto 401) é recusa da própria
      * Hostinger (nome em uso, senha fraca, IP inválido): vira `invalid_input` com a mensagem dela ou `$refusal`.
+     *
+     * @return array{status:int, json:?array, cookies:array<string,string>}
      */
-    private function mutate(string $method, string $path, array $headers, ?array $body, string $refusal): void
+    private function mutate(string $method, string $path, array $headers, ?array $body, string $refusal): array
     {
         $r = $this->raw($method, $path, $headers, $body);
         if ($r['status'] >= 200 && $r['status'] < 300) {
-            return;
+            return $r;
         }
         if ($r['status'] >= 400 && $r['status'] < 500 && $r['status'] !== 401) {
             throw ApiError::invalid(self::reason($r['json']) ?? $refusal);

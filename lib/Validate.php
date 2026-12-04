@@ -119,6 +119,17 @@ final class Validate
     }
 
     /** `https://host/user/repo.git` ou `git@host:user/repo.git` (o hPanel aceita os dois). */
+    public static function accessId(mixed $v): int
+    {
+        if (is_int($v) && $v > 0) {
+            return $v;
+        }
+        if (is_string($v) && ctype_digit($v) && (int) $v > 0) {
+            return (int) $v;
+        }
+        throw ApiError::invalid('Acesso inválido.');
+    }
+
     public static function repoUrl(mixed $v): string
     {
         $u = is_string($v) ? trim($v) : '';
