@@ -55,6 +55,11 @@ final class ApiError extends \RuntimeException
         return new self('forbidden', $message, 403);
     }
 
+    public static function conflict(string $message): self
+    {
+        return new self('conflict', $message, 409);
+    }
+
     public static function methodNotAllowed(): self
     {
         return new self('method_not_allowed', 'Método não permitido.', 405);

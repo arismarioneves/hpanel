@@ -8,7 +8,7 @@ use HPanel\{ApiError, Context, Http, Request, Validate};
 
 /**
  * Cron jobs da conta (servidor). GET lista (ou `id` = saída da última execução);
- * POST `action` create|delete devolve a lista atualizada.
+ * POST `action` create|delete|run devolve a lista atualizada (`run` executa agora, fora do horário).
  */
 Http::handle(['GET', 'POST'], static function (Request $req, Context $ctx): array {
     $orderId = Validate::orderId($req->get('orderId'));
@@ -36,6 +36,7 @@ Http::handle(['GET', 'POST'], static function (Request $req, Context $ctx): arra
             Validate::cronCommand($req->get('command')),
         ),
         'delete' => $source->deleteCronJob($main['username'], $main['domain'], $orderId, Validate::cronId($req->get('id'))),
+        'run' => $source->runCronJob($main['username'], $main['domain'], $orderId, Validate::cronId($req->get('id'))),
         default => throw ApiError::invalid('Ação inválida.'),
     };
 

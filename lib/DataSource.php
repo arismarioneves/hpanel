@@ -65,8 +65,14 @@ interface DataSource
     /** @return array{protection:bool, status:?string, scanStatus:?string, lastScanEnd:?string, compromised:int, malicious:int} */
     public function malware(string $username, string $domain, int $orderId): array;
 
-    /** @return list<array{id:string, time:string, command:string}> id = pwkey da Hostinger */
+    /**
+     * `status`: running | idle | never_ran | null (desconhecido); `lastRunAt`: ISO 8601 da última execução.
+     * @return list<array{id:string, time:string, command:string, status:?string, lastRunAt:?string}> id = pwkey da Hostinger
+     */
     public function cronJobs(string $username, string $domain, int $orderId): array;
+
+    /** Executa a tarefa agora, fora do horário; já em execução → ApiError `conflict`. */
+    public function runCronJob(string $username, string $domain, int $orderId, string $id): void;
 
     /** `time` = expressão de 5 campos (`0 0 * * *`). */
     public function createCronJob(string $username, string $domain, int $orderId, string $time, string $command): void;

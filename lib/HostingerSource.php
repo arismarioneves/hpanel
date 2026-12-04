@@ -26,6 +26,8 @@ final class HostingerSource implements DataSource
         'working_on_request' => 'Trabalhando na solicitação',
         'preparing_help' => 'Preparando a resposta',
     ];
+    /** Situação de execução da tarefa cron; `unknown` (ou ausente) vira null. */
+    private const CRON_STATUSES = ['running', 'idle', 'never_ran'];
 
     public function __construct(private HttpTransport $http, private string $token, private string $gaid)
     {
@@ -228,10 +230,29 @@ final class HostingerSource implements DataSource
         $jobs = [];
         foreach (is_array($data) ? $data : [] as $job) {
             if (is_array($job) && is_string($job['pwkey'] ?? null) && is_string($job['time'] ?? null) && is_string($job['command'] ?? null)) {
-                $jobs[] = ['id' => $job['pwkey'], 'time' => $job['time'], 'command' => $job['command']];
+                $status = $job['status'] ?? null;
+                $jobs[] = [
+                    'id' => $job['pwkey'],
+                    'time' => $job['time'],
+                    'command' => $job['command'],
+                    'status' => in_array($status, self::CRON_STATUSES, true) ? $status : null,
+                    'lastRunAt' => self::str($job['lastRunAt'] ?? null),
+                ];
             }
         }
         return $jobs;
+    }
+
+    public function runCronJob(string $username, string $domain, int $orderId, string $id): void
+    {
+        $r = $this->raw('POST', self::cronPath($username) . '/' . rawurlencode($id) . '/run', self::scope($username, $domain, $orderId));
+        if ($r['status'] >= 200 && $r['status'] < 300) {
+            return;
+        }
+        if ($r['status'] === 409) {
+            throw ApiError::conflict('Esta tarefa já está em execução.');
+        }
+        $this->fail($r['status'], 'POST cron-jobs run');
     }
 
     public function createCronJob(string $username, string $domain, int $orderId, string $time, string $command): void

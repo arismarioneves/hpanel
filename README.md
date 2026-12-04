@@ -28,7 +28,7 @@ Painel para gerenciar todos os seus sites da Hostinger em um só lugar, sem nave
 - **📈 Uso** - Disco, inodes, RAM, CPU; respostas em cache na aba (exibe na hora e atualiza em segundo plano)
 - **📉 Gráficos de recursos** - CPU, memória, PHP workers, processos, I/O e IOPS em 1 h / 6 h / 24 h / 7 dias / 30 dias, com média, pico, limite do plano e marcação de quando o limite foi atingido
 - **🛡️ Antimalware** - Status do Monarx na visão geral do servidor (protegido, arquivos suspeitos, último scan)
-- **⏰ Cron jobs** - Aba própria em cada servidor: buscar, criar (script PHP ou comando), ver o resultado da última execução e excluir
+- **⏰ Cron jobs** - Aba própria em cada servidor: buscar, criar (script PHP ou comando), status da última execução, executar agora (acompanhando até terminar), ver o resultado da última execução e excluir
 - **✨ Assistente IA** - Painel lateral (botão ✨ no topo) para conversar com a Kodee, a IA da Hostinger, com a resposta aparecendo enquanto é escrita; na página de um servidor, a pergunta vai com o contexto do site principal dele
 - **⏱️ Sessão** - Indicador no cabeçalho com a validade do token; renovação automática e em 1 clique
 - **🧩 Conectar via extensão** - Opcional: a extensão HPanel Conector traz o token da sua sessão no hPanel (login só no site da Hostinger) e o mantém renovado junto com ela
@@ -77,6 +77,8 @@ Conteúdos de TXT/SPF são exibidos e gravados sem as aspas que a Hostinger adic
 Na Hostinger o cron é da **conta** (vale para todos os sites do servidor), por isso fica numa aba do servidor, não na lista de sites. A visão geral mostra quantas tarefas existem e leva direto para a aba.
 
 - **Criar**: **Script PHP** (caminho a partir de `/home/<usuário>/`, executado com `/usr/bin/php`) ou **Comando personalizado** (qualquer comando de uma linha, como `wget -O /dev/null https://site.com/cron.php`). A frequência vem de um preset ou dos 5 campos (minuto, hora, dia, mês, dia da semana), com a descrição em português ao lado.
+- **Status**: data e hora da última execução (no seu fuso), "Executando…" enquanto roda ou "Ainda não executada".
+- **Executar agora**: roda a tarefa fora do horário. O painel acompanha a lista (a cada 2, 4, 8 e 15 s, por até 2 min) e avisa quando ela termina; se a Hostinger não iniciar a execução, avisa também. Uma tarefa já em execução não é disparada de novo.
 - **Resultado**: saída da última execução — útil para achar URLs que respondem erro 500 ou domínios que não resolvem mais.
 - **Buscar** por comando ou horário quando há muitas tarefas, e **excluir** com confirmação.
 
@@ -262,7 +264,7 @@ HPanel/
 │   │   ├── attention.js # Seção Atenção
 │   │   ├── swr.js       # Cache stale-while-revalidate (sessionStorage)
 │   │   ├── chart.js     # Gráficos SVG da visão geral (sem biblioteca)
-│   │   ├── cron.js      # Aba Cron jobs (+ cron-expr.js: presets, validação e descrição)
+│   │   ├── cron.js      # Aba Cron jobs (+ cron-expr.js: presets, validação e descrição; cron-run.js: acompanhamento do "Executar agora")
 │   │   ├── databases.js # Bancos: lista, modais (criar, senha, permissões, site) e MySQL remoto (+ db-rules.js)
 │   │   ├── dns.js       # Modal de registros DNS do domínio
 │   │   ├── php.js       # Modal da versão do PHP do domínio
@@ -313,7 +315,7 @@ O dashboard usa APIs internas do hPanel (não oficiais):
 - `/api/auth/api/external/v1/auth/refresh` - Renovação do JWT (sessão deslizante); com a extensão, chamada pelo navegador, não pelo servidor
 - `/api/wh-api/api/hapi/v1/accounts/{username}/metrics/lve` - Séries de CPU, memória, I/O, IOPS, PHP workers e processos
 - `/api/wh-api/api/hapi/v1/accounts/{username}/malware/overview` - Status do antimalware
-- `/api/wh-api/api/hapi/v1/accounts/{username}/cron-jobs` - Cron jobs (GET/POST; `/{pwkey}` DELETE; `/{pwkey}/output` saída da última execução)
+- `/api/wh-api/api/hapi/v1/accounts/{username}/cron-jobs` - Cron jobs (GET lista com `status` e `lastRunAt`; POST cria; `/{pwkey}` DELETE; `/{pwkey}/run` POST executa agora, 409 se já está rodando; `/{pwkey}/output` saída da última execução)
 - `/api/dns/v1/direct/zone/resource-records` - Zona DNS do domínio (GET lista; PATCH grava, com `overwrite` na edição; DELETE remove por nome + tipo)
 - `/api/dns/v1/direct/nameservers` - Nameservers do domínio
 - `/api/wh-api/api/hapi/v1/accounts/{username}/file-browser-link` - Gerenciador de arquivos (com `vhost` = pasta do site; sem = raiz da conta)

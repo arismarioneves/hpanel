@@ -150,6 +150,11 @@ final class DemoSource implements DataSource
         throw self::blocked();
     }
 
+    public function runCronJob(string $username, string $domain, int $orderId, string $id): void
+    {
+        throw self::blocked();
+    }
+
     public function cronJobOutput(string $username, string $domain, int $orderId, string $id): string
     {
         return $this->fx['cronOutput'][$id] ?? '';

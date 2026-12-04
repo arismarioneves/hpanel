@@ -84,7 +84,7 @@ final class DemoSourceTest extends TestCase
         $demo = new DemoSource();
         $jobs = $demo->cronJobs('u900001', 'aurora.example', 900001);
         self::assertCount(4, $jobs);
-        self::assertSame(['id', 'time', 'command'], array_keys($jobs[0]));
+        self::assertSame(['id', 'time', 'command', 'status', 'lastRunAt'], array_keys($jobs[0]));
         self::assertStringContainsString('ERROR 500', $demo->cronJobOutput('u900001', 'aurora.example', 900001, 'DemoCron04'));
         self::assertSame('', $demo->cronJobOutput('u900001', 'aurora.example', 900001, 'DemoCron01'));
         self::assertSame([], $demo->cronJobs('u900004', 'cafe.example', 900004));
@@ -134,6 +134,7 @@ final class DemoSourceTest extends TestCase
         yield 'deploy repo' => [static fn(DemoSource $d) => $d->deployGitRepo('u900001', 'aurora.example', 900001, 611001)];
         yield 'create cron' => [static fn(DemoSource $d) => $d->createCronJob('u900001', 'aurora.example', 900001, '0 0 * * *', 'echo oi')];
         yield 'delete cron' => [static fn(DemoSource $d) => $d->deleteCronJob('u900001', 'aurora.example', 900001, 'DemoCron01')];
+        yield 'run cron' => [static fn(DemoSource $d) => $d->runCronJob('u900001', 'aurora.example', 900001, 'DemoCron01')];
         yield 'save dns' => [static fn(DemoSource $d) => $d->saveDnsRecords('aurora.example', 'www', 'A', 3600, ['203.0.113.10'], false)];
         yield 'delete dns' => [static fn(DemoSource $d) => $d->deleteDnsRecords('aurora.example', 'www', 'A')];
     }

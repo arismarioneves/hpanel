@@ -951,29 +951,39 @@
       {
         "id": "DemoCron01",
         "time": "*/5 * * * *",
-        "command": "/usr/bin/php /home/u900001/domains/aurora.example/public_html/wp-cron.php"
+        "command": "/usr/bin/php /home/u900001/domains/aurora.example/public_html/wp-cron.php",
+        "status": "idle",
+        "lastRunAt": "2026-10-09T15:05:01+00:00"
       },
       {
         "id": "DemoCron02",
         "time": "0 3 * * *",
-        "command": "wget -O /dev/null https://aurora.example/backup/run"
+        "command": "wget -O /dev/null https://aurora.example/backup/run",
+        "status": "idle",
+        "lastRunAt": "2026-10-09T06:00:01+00:00"
       },
       {
         "id": "DemoCron03",
         "time": "30 6 * * 1",
-        "command": "/usr/bin/php /home/u900001/domains/loja-aurora.example/public_html/relatorio-semanal.php --enviar-email"
+        "command": "/usr/bin/php /home/u900001/domains/loja-aurora.example/public_html/relatorio-semanal.php --enviar-email",
+        "status": "never_ran",
+        "lastRunAt": null
       },
       {
         "id": "DemoCron04",
         "time": "0 0,12 * * *",
-        "command": "wget -O /dev/null https://blog.aurora.example/autocron/index.php"
+        "command": "wget -O /dev/null https://blog.aurora.example/autocron/index.php",
+        "status": "idle",
+        "lastRunAt": "2026-10-09T15:00:04+00:00"
       }
     ],
     "900002": [
       {
         "id": "DemoCron05",
         "time": "* * * * *",
-        "command": "/usr/bin/php /home/u900002/domains/pet-feliz.example/public_html/artisan schedule:run"
+        "command": "/usr/bin/php /home/u900002/domains/pet-feliz.example/public_html/artisan schedule:run",
+        "status": "running",
+        "lastRunAt": "2026-10-09T15:09:00+00:00"
       }
     ]
   },

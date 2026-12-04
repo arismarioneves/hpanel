@@ -6,14 +6,15 @@ import { toast } from './toast.js';
 import { confirmDialog } from './modal.js';
 import { iconButton, copyText } from './components.js';
 import { FIELDS, PRESETS, describeCron, isValidCron, normalizeCron } from './cron-expr.js';
+import { WATCH_LIMIT_MS, formatLastRun, pollDelay, runState } from './cron-run.js';
 
 const PHP_BIN = '/usr/bin/php ';
 const SEARCH_FROM = 6;
 
 /**
- * Aba Cron jobs: lista com busca, saída da última execução, exclusão e criação.
- * O cron é da conta (servidor inteiro), não de um domínio. `onJobs` recebe a lista sempre que ela muda.
- * Formulário e busca são montados uma vez; revalidações e mutações só redesenham a lista.
+ * Aba Cron jobs: lista com busca, status da última execução, executar agora, saída da última execução,
+ * exclusão e criação. O cron é da conta (servidor inteiro), não de um domínio. `onJobs` recebe a lista
+ * sempre que ela muda. Formulário e busca são montados uma vez; revalidações e mutações só redesenham a lista.
  */
 export function renderCron(p, { orderId, refresh = false, onJobs = () => {} }) {
   const ctx = { orderId, onJobs };
@@ -68,6 +69,7 @@ function mount(body, ctx, data) {
 
 function showJobs(ctx, jobs) {
   ctx.onJobs(jobs);
+  ctx.jobs = jobs;
   ctx.total = jobs.length;
   ctx.toolbar.hidden = jobs.length === 0;
   ctx.search.hidden = jobs.length < SEARCH_FROM;
@@ -102,6 +104,7 @@ function applyFilter(ctx) {
 
 function jobRow(ctx, job) {
   const desc = describeCron(job.time);
+  const running = ctx.watching === job.id || job.status === 'running';
   const output = h('div', { class: 'cron-output', hidden: true });
   const outputButton = h('button', {
     type: 'button', class: 'btn btn-ghost btn-sm', 'aria-expanded': 'false',
@@ -128,17 +131,90 @@ function jobRow(ctx, job) {
     }
   });
   deleteButton.classList.add('btn-danger-ghost');
+  const runButton = iconButton('play', running ? 'Em execução' : 'Executar agora', () => runNow(ctx, job, runButton));
+  // Uma execução acompanhada por vez, como no hPanel.
+  runButton.disabled = running || Boolean(ctx.watching);
 
   return h('li', { class: 'cron', dataset: { search: `${job.time} ${job.command} ${desc || ''}`.toLowerCase() } },
     h('div', { class: 'cron-when' },
       h('code', { class: 'cron-time' }, job.time),
-      desc ? h('span', { class: 'muted small' }, desc) : null),
+      desc ? h('span', { class: 'muted small' }, desc) : null,
+      runStatus(job, running)),
     h('code', { class: 'cron-cmd' }, job.command),
     h('div', { class: 'cron-actions' },
+      runButton,
       outputButton,
       iconButton('copy', 'Copiar comando', () => copyText(job.command, 'Comando copiado.')),
       deleteButton),
     output);
+}
+
+function runStatus(job, running) {
+  if (running) return h('span', { class: 'badge badge-info cron-status' }, 'Executando…');
+  const last = formatLastRun(job.lastRunAt);
+  if (last) return h('span', { class: 'muted small cron-status' }, `Última execução: ${last}`);
+  if (job.status === 'never_ran') return h('span', { class: 'muted small cron-status' }, 'Ainda não executada');
+  return null;
+}
+
+const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+
+/** Dispara a tarefa fora do horário e acompanha a lista até ela terminar (ou desistir após WATCH_LIMIT_MS). */
+async function runNow(ctx, job, button) {
+  button.disabled = true;
+  button.setAttribute('aria-busy', 'true');
+  const before = job.lastRunAt;
+  try {
+    const data = await post('cron-jobs', { orderId: ctx.orderId, action: 'run', id: job.id });
+    toast('Execução iniciada.', 'ok');
+    ctx.watching = job.id;
+    showJobs(ctx, data.jobs);
+  } catch (err) {
+    if (err.code !== 'conflict') {
+      toast(err.message, 'danger');
+      button.disabled = false;
+      button.removeAttribute('aria-busy');
+      return;
+    }
+    toast(err.message, 'info');
+    ctx.watching = job.id;
+    showJobs(ctx, ctx.jobs);
+  }
+
+  const result = await watchRun(ctx, job.id, before);
+  ctx.watching = null;
+  showJobs(ctx, ctx.jobs);
+  const messages = {
+    finished: ['Execução concluída. Abra o resultado para ver a saída.', 'ok'],
+    not_started: ['A Hostinger não confirmou o início da execução. Confira a lista em instantes.', 'warn'],
+    timeout: ['A tarefa continua rodando; o status atualiza na próxima vez que a lista carregar.', 'info'],
+    error: ['Não foi possível acompanhar a execução. Recarregue a lista para ver o status.', 'warn'],
+  };
+  if (messages[result]) toast(...messages[result]);
+}
+
+async function watchRun(ctx, id, before) {
+  let sawRunning = false;
+  for (let attempt = 0, elapsed = 0; elapsed < WATCH_LIMIT_MS; attempt++) {
+    const wait = pollDelay(attempt);
+    await sleep(wait);
+    elapsed += wait;
+    let jobs;
+    try {
+      ({ jobs } = await get('cron-jobs', { orderId: ctx.orderId }));
+    } catch {
+      return 'error';
+    }
+    const job = jobs.find((j) => j.id === id);
+    const state = runState(job, { before, sawRunning, attempts: attempt + 1 });
+    sawRunning ||= job?.status === 'running';
+    if (state !== 'running') {
+      ctx.jobs = jobs;
+      return state;
+    }
+    showJobs(ctx, jobs);
+  }
+  return 'timeout';
 }
 
 async function toggleOutput(button, box, ctx, job) {

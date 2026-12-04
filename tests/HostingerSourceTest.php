@@ -131,17 +131,34 @@ final class HostingerSourceTest extends TestCase
         self::assertSame('running', $m['scanStatus']);
     }
 
-    public function testCronJobsExposePwkeyAsIdAndDropMalformedRows(): void
+    public function testCronJobsExposePwkeyAsIdRunStatusAndDropMalformedRows(): void
     {
         $http = new FakeTransport([self::ok(['data' => [
-            ['pwkey' => 'EfMQFV8kc7', 'username' => 'u1', 'time' => '0 0 * * *', 'command' => 'wget -O /dev/null https://a.com'],
+            ['pwkey' => 'EfMQFV8kc7', 'username' => 'u1', 'time' => '0 0 * * *', 'command' => 'wget -O /dev/null https://a.com', 'status' => 'idle', 'lastRunAt' => '2026-12-04T00:00:06+00:00'],
+            ['pwkey' => 'novaTarefa', 'time' => '5 * * * *', 'command' => 'x', 'status' => 'unknown', 'lastRunAt' => null],
             ['time' => '0 0 * * *', 'command' => 'sem pwkey não dá para excluir'],
             ['pwkey' => 'x', 'time' => null, 'command' => 'x'],
         ]])]);
         self::assertSame(
-            [['id' => 'EfMQFV8kc7', 'time' => '0 0 * * *', 'command' => 'wget -O /dev/null https://a.com']],
+            [
+                ['id' => 'EfMQFV8kc7', 'time' => '0 0 * * *', 'command' => 'wget -O /dev/null https://a.com', 'status' => 'idle', 'lastRunAt' => '2026-12-04T00:00:06+00:00'],
+                ['id' => 'novaTarefa', 'time' => '5 * * * *', 'command' => 'x', 'status' => null, 'lastRunAt' => null],
+            ],
             (new HostingerSource($http, 't', ''))->cronJobs('u1', 'd.com', 7)
         );
+    }
+
+    public function testRunCronJobPostsToRunAndConflictMeansAlreadyRunning(): void
+    {
+        $http = new FakeTransport([['status' => 202, 'body' => ''], ['status' => 409, 'body' => '{"message":"Cron job is already running"}']]);
+        $source = new HostingerSource($http, 't', '');
+        $source->runCronJob('u1', 'd.com', 7, 'EfMQFV8kc7');
+
+        self::assertSame('POST', $http->calls[0]['method']);
+        self::assertStringContainsString('/accounts/u1/cron-jobs/EfMQFV8kc7/run?', $http->calls[0]['url']);
+        self::assertContains('x-hpanel-order-id: 7', $http->calls[0]['headers']);
+        $this->expectExceptionObject(ApiError::conflict('Esta tarefa já está em execução.'));
+        $source->runCronJob('u1', 'd.com', 7, 'EfMQFV8kc7');
     }
 
     public function testCreateCronJobPostsTimeAndCommand(): void
