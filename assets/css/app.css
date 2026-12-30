@@ -70,6 +70,7 @@ main.container { padding-block: var(--s5) var(--s7); }
 .brand-mark { display: grid; place-items: center; width: 30px; height: 30px; border-radius: var(--r2); background: var(--accent); color: var(--on-accent); font-weight: 800; }
 .topbar-actions { display: flex; align-items: center; gap: var(--s1); }
 .topbar-cta { margin-left: var(--s2); }
+.topbar-sep { width: 2px; height: 22px; margin: 0 var(--s2); border-radius: var(--r-pill); background: var(--border-strong); flex: none; }
 /* Pill de sessão: o popover se alinha à borda direita do header (cabe em telas estreitas). */
 .session-slot { display: flex; margin-right: var(--s1); }
 .session-slot[hidden] { display: none; }
@@ -350,6 +351,23 @@ textarea.input { resize: vertical; }
   .domain-sites { grid-column: 1 / -1; grid-row: 2; }
 }
 
+.vps-row, .ip-row, .rule-row, .setting { display: grid; gap: var(--s2) var(--s4); align-items: center; padding: var(--s3) var(--s4); border-top: 1px solid var(--border); }
+.vps-row:first-child, .ip-row:first-child, .rule-row:first-child, .setting:first-child { border-top: 0; }
+.vps-row { grid-template-columns: minmax(0, 2fr) minmax(0, 1.4fr) minmax(0, 1fr) minmax(0, 1fr) auto; }
+.ip-row { grid-template-columns: auto minmax(0, 1fr) auto; }
+.rule-row { grid-template-columns: auto minmax(60px, auto) minmax(0, 1fr) minmax(0, 1.4fr) auto; }
+.setting { grid-template-columns: auto minmax(0, 1fr) auto; }
+.setting > .i { color: var(--accent); }
+.rule-row > .badge { justify-self: start; }
+.key-text { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.meter-card { align-content: center; }
+.chip-next { transform: rotate(-90deg); }
+#panel-visao .chart-grid { margin-bottom: var(--s5); }
+.facts dd.row { flex-wrap: nowrap; }
+@media (max-width: 639px) {
+  .vps-row, .rule-row { grid-template-columns: minmax(0, 1fr) auto; }
+}
+
 /* ===== Formulários em modal ===== */
 .modal-actions { display: flex; justify-content: flex-end; gap: var(--s2); padding-top: var(--s2); }
 .input-group { display: flex; gap: var(--s1); align-items: center; }
@@ -564,6 +582,9 @@ body.is-offline [data-action], body.is-offline .btn-primary { pointer-events: no
   .kpis { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .brand-name { display: none; }
   .session-slot { margin-right: 0; }
+  .topbar-actions { gap: 0; }
+  .topbar-actions .btn-icon { width: 32px; }
+  .topbar-sep { margin: 0 3px; }
   .session-pill { padding: 0 var(--s2); }
   .session-pill-label { display: none; }
   .session-pill-short { display: inline; }

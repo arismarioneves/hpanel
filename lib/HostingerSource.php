@@ -33,6 +33,8 @@ final class HostingerSource implements DataSource
     /** `resource_type` dos domínios registrados na Hostinger → tipo exibido pelo painel. */
     private const DOMAIN_KINDS = ['domain' => 'registered', 'free_domain' => 'free', 'domain_transfer' => 'transfer'];
 
+    private const VPS_PATH = '/api/vps/v1';
+
     public function __construct(private HttpTransport $http, private string $token, private string $gaid)
     {
     }
@@ -694,6 +696,275 @@ final class HostingerSource implements DataSource
         return vsprintf('%s%s-%s-%s-%s-%s%s%s', str_split(bin2hex($b), 4));
     }
 
+    public function vpsList(): array
+    {
+        $data = $this->json('GET', self::VPS_PATH . '/virtual-machine')['data'] ?? [];
+        $list = [];
+        foreach (is_array($data) ? $data : [] as $vm) {
+            if (is_array($vm) && is_int($vm['id'] ?? null)) {
+                $list[] = self::vps($vm);
+            }
+        }
+        return $list;
+    }
+
+    private static function vps(array $vm): array
+    {
+        $ips = [];
+        foreach (['ipv4' => 'IPv4', 'ipv6' => 'IPv6'] as $key => $type) {
+            foreach (is_array($vm[$key] ?? null) ? $vm[$key] : [] as $ip) {
+                if (is_array($ip) && is_string($ip['address'] ?? null)) {
+                    $ips[] = ['type' => $type, 'address' => $ip['address'], 'ptr' => self::str($ip['ptr'] ?? null)];
+                }
+            }
+        }
+        $meta = is_array($vm['metadata'] ?? null) ? $vm['metadata'] : [];
+        $node = is_array($vm['node'] ?? null) ? $vm['node'] : [];
+        $number = static fn(mixed $v): float => (float) str_replace(',', '', (string) ($v ?? 0));
+        return [
+            'id' => $vm['id'],
+            'hostname' => (string) ($vm['hostname'] ?? ''),
+            'label' => self::str($vm['label'] ?? null),
+            'plan' => self::str($meta['plan_title'] ?? null),
+            'state' => (string) ($vm['state'] ?? ''),
+            'locked' => ($vm['actions_lock'] ?? 'unlocked') !== 'unlocked',
+            'ip' => $ips !== [] && $ips[0]['type'] === 'IPv4' ? $ips[0]['address'] : null,
+            'ips' => $ips,
+            'os' => self::str($vm['template']['label'] ?? null),
+            'cpus' => (int) ($vm['cpus'] ?? 0),
+            'memoryMb' => (int) ($vm['memory'] ?? 0),
+            'diskMb' => (int) ($vm['disk_space'] ?? 0),
+            'diskUsedMb' => $number($vm['disk_usage'] ?? 0),
+            'bandwidthMb' => $number($vm['bandwidth'] ?? 0),
+            'bandwidthUsedMb' => $number($vm['bandwidth_used'] ?? 0),
+            'dataCenterId' => (int) ($vm['data_center_id'] ?? 0),
+            'ns1' => self::str($vm['ns1'] ?? null),
+            'ns2' => self::str($vm['ns2'] ?? null),
+            'defaultNs1' => self::str($node['ns1'] ?? null),
+            'defaultNs2' => self::str($node['ns2'] ?? null),
+            'expiresAt' => self::str($meta['expires_at'] ?? null),
+            'firewallId' => is_int($vm['firewall_group_id'] ?? null) ? $vm['firewall_group_id'] : null,
+        ];
+    }
+
+    public function vpsDataCenters(): array
+    {
+        $data = $this->json('GET', self::VPS_PATH . '/data-centers')['data'] ?? [];
+        $names = [];
+        foreach (is_array($data) ? $data : [] as $dc) {
+            if (is_array($dc) && is_int($dc['id'] ?? null) && is_string($dc['city'] ?? null)) {
+                $country = self::str($dc['location'] ?? null);
+                $names[$dc['id']] = $dc['city'] . ($country === null ? '' : ' (' . strtoupper($country) . ')');
+            }
+        }
+        return $names;
+    }
+
+    public function vpsOverview(int $vpsId): array
+    {
+        $vm = self::vmPath($vpsId);
+        $stats = $this->optional(self::VPS_PATH . "/virtual-machine/{$vpsId}/overview-stats");
+        $metrics = $this->optional("/api/vps/v2/virtual-machine/{$vpsId}/metrics/daily");
+        $schedule = $this->optional("{$vm}/schedule");
+        // 422 com o código 2042 é a resposta da Hostinger para "scanner não instalado".
+        $scanner = $this->raw('GET', "{$vm}/monarx/check");
+
+        $s = $stats['data'] ?? null;
+        $m = $metrics['data'] ?? null;
+        $frequency = $schedule['data'][0] ?? null;
+        return [
+            'stats' => is_array($s) ? [
+                'firewallRules' => (int) ($s['active_firewall_rules_count'] ?? 0),
+                'firewallActive' => ($s['is_firewall_active'] ?? false) === true,
+                'snapshots' => (int) ($s['snapshot_count'] ?? 0),
+                'backups' => (int) ($s['backup_count'] ?? 0),
+            ] : null,
+            'metrics' => is_array($m) ? self::vpsMetrics($m) : null,
+            'backupDays' => is_array($frequency) && ($frequency['state'] ?? null) === 'enabled' ? (int) ($frequency['frequence'] ?? 0) : null,
+            'malware' => match (true) {
+                $scanner['status'] >= 200 && $scanner['status'] < 300 => true,
+                ($scanner['json']['error']['code'] ?? null) === 2042 => false,
+                default => null,
+            },
+        ];
+    }
+
+    private static function vpsMetrics(array $m): array
+    {
+        $points = [];
+        $memoryTotal = 0;
+        $uptime = null;
+        foreach (is_array($m['points'] ?? null) ? $m['points'] : [] as $p) {
+            if (!is_array($p) || !isset($p['timestamp'])) {
+                continue;
+            }
+            $points[] = [
+                (int) $p['timestamp'],
+                (float) ($p['cpu_usage']['avg'] ?? 0),
+                (float) ($p['memory']['used_avg'] ?? 0),
+                (float) ($p['bandwidth']['in'] ?? 0),
+                (float) ($p['bandwidth']['out'] ?? 0),
+            ];
+            $memoryTotal = (float) ($p['memory']['total'] ?? $memoryTotal);
+            $uptime = isset($p['uptime']) ? (int) $p['uptime'] : $uptime;
+        }
+        return ['points' => $points, 'memoryTotal' => $memoryTotal, 'uptime' => $uptime];
+    }
+
+    public function vpsSshKeys(int $vpsId): array
+    {
+        $data = $this->json('GET', self::vmPath($vpsId) . '/ssh-keys')['data'] ?? [];
+        $keys = [];
+        foreach (is_array($data) ? $data : [] as $k) {
+            if (is_array($k) && is_string($k['key'] ?? null)) {
+                $keys[] = ['name' => self::str($k['name'] ?? null), 'key' => $k['key']];
+            }
+        }
+        return $keys;
+    }
+
+    public function addVpsSshKey(int $vpsId, string $key): void
+    {
+        $this->vpsMutate('POST', self::vmPath($vpsId) . '/ssh-keys', ['keys' => [$key]], 'A Hostinger recusou essa chave SSH.');
+    }
+
+    public function deleteVpsSshKey(int $vpsId, string $key): void
+    {
+        $this->vpsMutate('DELETE', self::vmPath($vpsId) . '/ssh-keys', ['keys' => [$key]], 'A Hostinger recusou remover essa chave SSH.');
+    }
+
+    public function setVpsRootPassword(int $vpsId, #[\SensitiveParameter] string $password): void
+    {
+        $this->vpsMutate('PATCH', self::vmPath($vpsId) . '/reset-root-password', ['password' => $password], 'A Hostinger recusou essa senha.');
+    }
+
+    public function setVpsHostname(int $vpsId, string $hostname): void
+    {
+        $this->vpsMutate('PATCH', self::vmPath($vpsId) . '/set-hostname', ['hostname' => $hostname], 'A Hostinger recusou esse nome de host.');
+    }
+
+    public function setVpsNameservers(int $vpsId, array $resolvers): void
+    {
+        $this->vpsMutate('PATCH', self::vmPath($vpsId) . '/set-nameservers', $resolvers, 'A Hostinger recusou esses resolvedores DNS.');
+    }
+
+    public function resetVpsFirewallConfig(int $vpsId): void
+    {
+        $this->vpsMutate('POST', self::vmPath($vpsId) . '/reset-firewall', null, 'A Hostinger recusou redefinir o firewall deste servidor.');
+    }
+
+    public function resetVpsSsh(int $vpsId): void
+    {
+        $this->vpsMutate('POST', self::vmPath($vpsId) . '/reset-ssh', null, 'A Hostinger recusou redefinir o SSH deste servidor.');
+    }
+
+    public function cleanVpsLogs(int $vpsId): void
+    {
+        $this->vpsMutate('POST', self::vmPath($vpsId) . '/disk-cleanup', null, 'A Hostinger recusou a limpeza de logs.');
+    }
+
+    public function firewalls(): array
+    {
+        $data = $this->json('GET', self::VPS_PATH . '/firewall')['data'] ?? [];
+        $list = [];
+        foreach (is_array($data) ? $data : [] as $group) {
+            if (!is_array($group) || !is_int($group['id'] ?? null)) {
+                continue;
+            }
+            $rules = [];
+            foreach (is_array($group['rules'] ?? null) ? $group['rules'] : [] as $r) {
+                if (is_array($r) && is_int($r['id'] ?? null)) {
+                    $rules[] = [
+                        'id' => $r['id'],
+                        'action' => (string) ($r['action'] ?? 'accept'),
+                        'protocol' => (string) ($r['protocol'] ?? ''),
+                        'port' => (string) ($r['port'] ?? ''),
+                        'source' => (string) ($r['source'] ?? ''),
+                        'sourceDetail' => (string) ($r['source_detail'] ?? ''),
+                    ];
+                }
+            }
+            $list[] = [
+                'id' => $group['id'],
+                'name' => (string) ($group['name'] ?? ''),
+                'synced' => (bool) ($group['is_synced'] ?? $group['synced'] ?? true),
+                'vpsCount' => is_array($group['virtual_machines'] ?? null) ? count($group['virtual_machines']) : 0,
+                'rules' => $rules,
+            ];
+        }
+        return $list;
+    }
+
+    public function createFirewall(string $name): void
+    {
+        $this->vpsMutate('POST', self::VPS_PATH . '/firewall', ['name' => $name], 'A Hostinger recusou criar esse firewall.');
+    }
+
+    public function renameFirewall(int $firewallId, string $name): void
+    {
+        $this->vpsMutate('PATCH', self::firewallPath($firewallId), ['name' => $name], 'A Hostinger recusou renomear esse firewall.');
+    }
+
+    public function deleteFirewall(int $firewallId): void
+    {
+        $this->vpsMutate('DELETE', self::firewallPath($firewallId), null, 'A Hostinger recusou excluir esse firewall. Desative-o nos servidores antes.');
+    }
+
+    public function saveFirewallRule(int $firewallId, ?int $ruleId, array $rule): void
+    {
+        $this->vpsMutate(
+            $ruleId === null ? 'POST' : 'PATCH',
+            self::firewallPath($firewallId) . '/rules' . ($ruleId === null ? '' : "/{$ruleId}"),
+            [
+                'action' => $rule['action'],
+                'protocol' => $rule['protocol'],
+                'port' => $rule['port'],
+                'source' => $rule['source'],
+                'source_detail' => $rule['sourceDetail'],
+            ],
+            'A Hostinger recusou essa regra. Confira o protocolo, a porta e a origem.',
+        );
+    }
+
+    public function deleteFirewallRule(int $firewallId, int $ruleId): void
+    {
+        $this->vpsMutate('DELETE', self::firewallPath($firewallId) . "/rules/{$ruleId}", null, 'A Hostinger recusou excluir essa regra.');
+    }
+
+    public function vpsFirewallAction(int $vpsId, int $firewallId, string $action): void
+    {
+        $this->vpsMutate('POST', self::vmPath($vpsId) . "/firewall/{$firewallId}/{$action}", null, 'A Hostinger recusou essa ação no firewall.');
+    }
+
+    /** As mutações de VPS levam a chave de idempotência que o hPanel envia. */
+    private function vpsMutate(string $method, string $path, ?array $body, string $refusal): void
+    {
+        $this->mutate($method, $path, ['idempotency-key: ' . bin2hex(random_bytes(32))], $body, $refusal);
+    }
+
+    /** Leitura complementar: falha vira null sem derrubar a tela (sessão expirada continua sendo erro). */
+    private function optional(string $path): ?array
+    {
+        try {
+            return $this->json('GET', $path);
+        } catch (ApiError $e) {
+            if ($e->errorCode === 'session_expired') {
+                throw $e;
+            }
+            return null;
+        }
+    }
+
+    private static function vmPath(int $vpsId): string
+    {
+        return self::VPS_PATH . "/virtual-machine/{$vpsId}";
+    }
+
+    private static function firewallPath(int $firewallId): string
+    {
+        return self::VPS_PATH . "/firewall/{$firewallId}";
+    }
+
     /** @return array{status:int, json:?array, cookies:array<string,string>} */
     private function raw(string $method, string $path, array $headers = [], ?array $body = null): array
     {
@@ -768,7 +1039,7 @@ final class HostingerSource implements DataSource
     /** Mensagem de recusa da Hostinger, saneada para exibição. */
     private static function reason(?array $json): ?string
     {
-        $msg = is_array($json) ? ($json['message'] ?? null) : null;
+        $msg = is_array($json) ? ($json['message'] ?? $json['error']['message'] ?? null) : null;
         if (!is_string($msg)) {
             return null;
         }

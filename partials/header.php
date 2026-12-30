@@ -15,8 +15,11 @@ use HPanel\View;
                 <div class="session-slot" data-session-pill hidden></div>
                 <button type="button" class="btn btn-ghost btn-icon" data-action="palette" aria-label="Buscar sites e comandos" aria-haspopup="dialog" aria-keyshortcuts="Control+K Meta+K /" data-tip="Buscar · Ctrl K"<?= $demo ? ' data-demo' : '' ?>><?= View::icon('search') ?></button>
                 <button type="button" class="btn btn-ghost btn-icon" data-action="assistant" aria-label="Assistente de IA" aria-haspopup="dialog" data-tip="Assistente IA"><?= View::icon('sparkles') ?></button>
+                <span class="topbar-sep" aria-hidden="true"></span>
                 <a href="./" class="btn btn-ghost btn-icon" aria-label="Servidores" data-tip="Servidores"<?= $page === 'dashboard' ? ' aria-current="page"' : '' ?>><?= View::icon('home') ?></a>
                 <a href="domains" class="btn btn-ghost btn-icon" aria-label="Domínios" data-tip="Domínios"<?= $page === 'domains' ? ' aria-current="page"' : '' ?>><?= View::icon('globe') ?></a>
+                <a href="vps" class="btn btn-ghost btn-icon" aria-label="VPS" data-tip="VPS"<?= in_array($page, ['vps', 'vps-server'], true) ? ' aria-current="page"' : '' ?>><?= View::icon('server') ?></a>
+                <span class="topbar-sep" aria-hidden="true"></span>
             <?php endif; ?>
             <button type="button" class="btn btn-ghost btn-icon" data-action="toggle-theme" aria-label="Alternar tema claro/escuro" data-tip="Tema">
                 <?= View::icon('moon', 'i only-light') ?><?= View::icon('sun', 'i only-dark') ?>

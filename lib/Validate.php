@@ -282,6 +282,118 @@ final class Validate
         throw ApiError::invalid('Validade do token inválida.');
     }
 
+    /** Identificadores numéricos de VPS, firewall e regra. */
+    public static function id(mixed $v, string $what): int
+    {
+        if (is_int($v) && $v > 0) {
+            return $v;
+        }
+        if (is_string($v) && preg_match('/^[1-9]\d{0,17}$/D', $v) === 1) {
+            return (int) $v;
+        }
+        throw ApiError::invalid("{$what} inválido.");
+    }
+
+    /** Símbolos que o hPanel aceita (e exige ao menos um) na senha root. */
+    private const ROOT_SYMBOLS = "-().&@?'#,/;+";
+
+    public static function rootPassword(#[\SensitiveParameter] mixed $v): string
+    {
+        $p = is_string($v) ? $v : '';
+        $symbols = preg_quote(self::ROOT_SYMBOLS, '/');
+        $ok = preg_match("/^[A-Za-z0-9{$symbols}]{12,50}$/D", $p) === 1
+            && preg_match('/[a-z]/', $p) === 1 && preg_match('/[A-Z]/', $p) === 1 && preg_match('/\d/', $p) === 1
+            && strpbrk($p, self::ROOT_SYMBOLS) !== false;
+        if ($ok) {
+            return $p;
+        }
+        throw ApiError::invalid('Senha inválida. Use de 12 a 50 caracteres, sem espaços, com maiúscula, minúscula, número e um destes símbolos: ' . self::ROOT_SYMBOLS);
+    }
+
+    public static function hostname(mixed $v): string
+    {
+        $h = is_string($v) ? strtolower(trim($v)) : '';
+        if (preg_match(self::DOMAIN, $h) === 1) {
+            return $h;
+        }
+        throw ApiError::invalid('Nome de host inválido. Use um nome completo, como servidor.exemplo.com.');
+    }
+
+    /** @return array{ns1:string, ns2?:string} */
+    public static function resolvers(mixed $ns1, mixed $ns2): array
+    {
+        $ip = static function (mixed $v): string {
+            $s = is_string($v) ? trim($v) : '';
+            if (filter_var($s, FILTER_VALIDATE_IP) === false) {
+                throw ApiError::invalid('Resolvedor DNS inválido. Informe um endereço IP.');
+            }
+            return $s;
+        };
+        $out = ['ns1' => $ip($ns1)];
+        if ($ns2 !== null && $ns2 !== '') {
+            $out['ns2'] = $ip($ns2);
+        }
+        return $out;
+    }
+
+    public static function sshPublicKey(mixed $v): string
+    {
+        $k = is_string($v) ? trim($v) : '';
+        $types = 'ssh-ed25519|ssh-rsa|ecdsa-sha2-nistp(?:256|384|521)|sk-ssh-ed25519@openssh\.com|sk-ecdsa-sha2-nistp256@openssh\.com';
+        if (strlen($k) <= 8192 && preg_match("#^(?:{$types}) [A-Za-z0-9+/]+={0,3}(?: [^\\x00-\\x1F\\x7F]*)?$#D", $k) === 1) {
+            return $k;
+        }
+        throw ApiError::invalid('Chave SSH inválida. Cole a chave pública em uma linha só, começando com ssh-ed25519 ou ssh-rsa.');
+    }
+
+    public static function firewallName(mixed $v): string
+    {
+        $n = is_string($v) ? trim($v) : '';
+        if ($n !== '' && mb_check_encoding($n, 'UTF-8') && mb_strlen($n) <= 64 && preg_match('/[\x00-\x1F\x7F]/', $n) === 0) {
+            return $n;
+        }
+        throw ApiError::invalid('Nome inválido. Use até 64 caracteres.');
+    }
+
+    /** Protocolo → porta: null = escolhida pelo usuário; o resto é fixo. */
+    private const FIREWALL_PORTS = [
+        'TCP' => null, 'UDP' => null,
+        'ICMP' => 'any', 'ICMPv6' => 'any', 'GRE' => 'any', 'ESP' => 'any', 'AH' => 'any',
+        'SSH' => '22', 'HTTP' => '80', 'HTTPS' => '443', 'MySQL' => '3306', 'PostgreSQL' => '5432',
+    ];
+
+    /** @return array{action:string, protocol:string, port:string, source:string, sourceDetail:string} */
+    public static function firewallRule(mixed $action, mixed $protocol, mixed $port, mixed $source, mixed $sourceDetail): array
+    {
+        if ($action !== 'accept' && $action !== 'drop') {
+            throw ApiError::invalid('Ação da regra inválida.');
+        }
+        if (!is_string($protocol) || !array_key_exists($protocol, self::FIREWALL_PORTS)) {
+            throw ApiError::invalid('Protocolo inválido.');
+        }
+        $fixed = self::FIREWALL_PORTS[$protocol];
+        if ($fixed === null) {
+            $fixed = is_string($port) || is_int($port) ? trim((string) $port) : '';
+            $valid = preg_match('/^(\d{1,5})(?::(\d{1,5}))?$/D', $fixed, $m) === 1
+                && (int) $m[1] >= 1 && (int) $m[1] <= 65535
+                && (!isset($m[2]) || ((int) $m[2] > (int) $m[1] && (int) $m[2] <= 65535));
+            if (!$valid) {
+                throw ApiError::invalid('Porta inválida. Use um número de 1 a 65535 ou um intervalo, como 8000:8100.');
+            }
+        }
+        if ($source === 'any') {
+            $detail = 'any';
+        } else {
+            $detail = is_string($sourceDetail) ? trim($sourceDetail) : '';
+            [$ip, $bits] = array_pad(explode('/', $detail, 2), 2, null);
+            $max = filter_var($ip, FILTER_VALIDATE_IP, FILTER_FLAG_IPV4) !== false ? 32 : (filter_var($ip, FILTER_VALIDATE_IP, FILTER_FLAG_IPV6) !== false ? 128 : 0);
+            if ($source !== 'custom' || $max === 0 || ($bits !== null && (!ctype_digit($bits) || (int) $bits > $max))) {
+                throw ApiError::invalid('Origem inválida. Informe um IP ou uma faixa, como 203.0.113.0/24.');
+            }
+        }
+        return ['action' => $action, 'protocol' => $protocol, 'port' => $fixed, 'source' => $source, 'sourceDetail' => $detail];
+    }
+
     public static function jwt(mixed $v): string
     {
         $t = is_string($v) ? trim($v) : '';

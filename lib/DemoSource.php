@@ -307,6 +307,110 @@ final class DemoSource implements DataSource
         }
     }
 
+    public function vpsList(): array
+    {
+        return $this->fx['vps'];
+    }
+
+    public function vpsDataCenters(): array
+    {
+        return $this->fx['vpsDataCenters'];
+    }
+
+    public function vpsOverview(int $vpsId): array
+    {
+        $o = $this->fx['vpsOverview'][(string) $vpsId] ?? throw ApiError::notFound('VPS não encontrado nesta conta.');
+        // 48 pontos de 30 min terminando agora, com um dia de trabalho desenhado por seno.
+        $end = intdiv(time(), 1800) * 1800;
+        $points = [];
+        for ($i = 0; $i < 48; $i++) {
+            $wave = 1 + sin($i / 6);
+            $points[] = [$end - (47 - $i) * 1800, round(3 + 9 * $wave, 2), 900_000_000 + 120_000_000 * $wave, 200_000 + 900_000 * $wave, 100_000 + 300_000 * $wave];
+        }
+        $o['metrics'] = ['points' => $points, 'memoryTotal' => 4_294_967_296, 'uptime' => 1_234_567];
+        return $o;
+    }
+
+    public function vpsSshKeys(int $vpsId): array
+    {
+        return $this->fx['vpsSshKeys'][(string) $vpsId] ?? [];
+    }
+
+    public function firewalls(): array
+    {
+        return $this->fx['firewalls'];
+    }
+
+    public function addVpsSshKey(int $vpsId, string $key): void
+    {
+        throw self::blocked();
+    }
+
+    public function deleteVpsSshKey(int $vpsId, string $key): void
+    {
+        throw self::blocked();
+    }
+
+    public function setVpsRootPassword(int $vpsId, #[\SensitiveParameter] string $password): void
+    {
+        throw self::blocked();
+    }
+
+    public function setVpsHostname(int $vpsId, string $hostname): void
+    {
+        throw self::blocked();
+    }
+
+    public function setVpsNameservers(int $vpsId, array $resolvers): void
+    {
+        throw self::blocked();
+    }
+
+    public function resetVpsFirewallConfig(int $vpsId): void
+    {
+        throw self::blocked();
+    }
+
+    public function resetVpsSsh(int $vpsId): void
+    {
+        throw self::blocked();
+    }
+
+    public function cleanVpsLogs(int $vpsId): void
+    {
+        throw self::blocked();
+    }
+
+    public function createFirewall(string $name): void
+    {
+        throw self::blocked();
+    }
+
+    public function renameFirewall(int $firewallId, string $name): void
+    {
+        throw self::blocked();
+    }
+
+    public function deleteFirewall(int $firewallId): void
+    {
+        throw self::blocked();
+    }
+
+    public function saveFirewallRule(int $firewallId, ?int $ruleId, array $rule): void
+    {
+        throw self::blocked();
+    }
+
+    public function deleteFirewallRule(int $firewallId, int $ruleId): void
+    {
+        throw self::blocked();
+    }
+
+    public function vpsFirewallAction(int $vpsId, int $firewallId, string $action): void
+    {
+        throw self::blocked();
+    }
+
     public static function blocked(): ApiError
     {
         return ApiError::forbidden(self::BLOCKED);

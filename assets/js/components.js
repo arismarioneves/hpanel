@@ -5,7 +5,7 @@ import { percent, level, formatMb, formatNumber } from './format.js';
 
 export function meter(label, value, limit, fmt = 'n', compact = false) {
   const p = percent(value, limit);
-  const show = fmt === 'mb' ? formatMb : formatNumber;
+  const show = typeof fmt === 'function' ? fmt : fmt === 'mb' ? formatMb : formatNumber;
   const fill = h('div', { class: 'meter-fill' });
   fill.style.width = `${p}%`;
   return h('div', { class: `meter meter-${level(p)}` },
