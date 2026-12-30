@@ -12,6 +12,7 @@ final class Catalog
 {
     private const TTL = 3600;
     private const ACCESS_TTL = 300;
+    private const VPS_TTL = 60;
 
     /** @param \Closure(): DataSource $source */
     public function __construct(private Session $session, private \Closure $source)
@@ -118,6 +119,35 @@ final class Catalog
         $token = ($this->source)()->exitManagedAccount();
         $this->session->dropCache();
         return $token;
+    }
+
+    /** VPS da conta (cache curto: o estado muda por ações feitas aqui ou no hPanel). */
+    public function vpsList(bool $refresh = false): array
+    {
+        return $this->session->cached('vps', self::VPS_TTL, fn(): array => ($this->source)()->vpsList(), $refresh);
+    }
+
+    public function vps(int $vpsId, bool $refresh = false): array
+    {
+        foreach ($refresh ? [true] : [false, true] as $fresh) {
+            foreach ($this->vpsList($fresh)['value'] as $vps) {
+                if ($vps['id'] === $vpsId) {
+                    return $vps;
+                }
+            }
+        }
+        throw ApiError::notFound('VPS não encontrado nesta conta.');
+    }
+
+    /** Firewall da conta, com as regras, direto da Hostinger. */
+    public function firewall(int $firewallId): array
+    {
+        foreach (($this->source)()->firewalls() as $firewall) {
+            if ($firewall['id'] === $firewallId) {
+                return $firewall;
+            }
+        }
+        throw ApiError::notFound('Firewall não encontrado nesta conta.');
     }
 
     private static function ref(int $orderId, array $site): array

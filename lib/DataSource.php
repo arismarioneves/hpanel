@@ -178,4 +178,67 @@ interface DataSource
 
     /** Criação do site `domain` no servidor: pending | done | failed; null = nenhuma registrada. */
     public function websiteSetupStatus(int $orderId, string $domain): ?string;
+
+    /** @return list<array> VPS da conta, normalizados */
+    public function vpsList(): array;
+
+    /** @return array<int, string> id do data center → "Cidade (PAÍS)" */
+    public function vpsDataCenters(): array;
+
+    /**
+     * Indicadores da visão geral. Cada parte vem null quando a Hostinger não a entrega.
+     * `metrics.points` = [unix, cpu %, memória em bytes, entrada em bytes, saída em bytes].
+     * @return array{stats:?array, metrics:?array, backupDays:?int, malware:?bool}
+     */
+    public function vpsOverview(int $vpsId): array;
+
+    /** @param 'start'|'stop'|'restart' $action */
+    public function vpsPower(int $vpsId, string $action): void;
+
+    /** Link temporário do console web (terminal do servidor no navegador). */
+    public function vpsConsoleLink(int $vpsId): string;
+
+    /** @return list<array{name:?string, key:string}> */
+    public function vpsSshKeys(int $vpsId): array;
+
+    public function addVpsSshKey(int $vpsId, string $key): void;
+
+    public function deleteVpsSshKey(int $vpsId, string $key): void;
+
+    public function setVpsRootPassword(int $vpsId, #[\SensitiveParameter] string $password): void;
+
+    public function setVpsHostname(int $vpsId, string $hostname): void;
+
+    /** @param array{ns1:string, ns2?:string} $resolvers */
+    public function setVpsNameservers(int $vpsId, array $resolvers): void;
+
+    /** Volta o firewall de dentro do servidor (iptables/ufw) ao padrão. */
+    public function resetVpsFirewallConfig(int $vpsId): void;
+
+    public function resetVpsSsh(int $vpsId): void;
+
+    public function cleanVpsLogs(int $vpsId): void;
+
+    /**
+     * Firewalls da conta (cada um pode ser ativado em qualquer VPS dela).
+     * @return list<array{id:int, name:string, synced:bool, vpsCount:int, rules:list<array{id:int, action:string, protocol:string, port:string, source:string, sourceDetail:string}>}>
+     */
+    public function firewalls(): array;
+
+    public function createFirewall(string $name): void;
+
+    public function renameFirewall(int $firewallId, string $name): void;
+
+    public function deleteFirewall(int $firewallId): void;
+
+    /**
+     * Cria a regra (`$ruleId` null) ou altera a existente.
+     * @param array{action:string, protocol:string, port:string, source:string, sourceDetail:string} $rule
+     */
+    public function saveFirewallRule(int $firewallId, ?int $ruleId, array $rule): void;
+
+    public function deleteFirewallRule(int $firewallId, int $ruleId): void;
+
+    /** @param 'activate'|'deactivate'|'sync' $action */
+    public function vpsFirewallAction(int $vpsId, int $firewallId, string $action): void;
 }

@@ -1141,5 +1141,22 @@
       "email": "contato@loja-da-ana.example",
       "services": 1
     }
+  ],
+  "vps": [
+    {"id": 900001, "hostname": "vps1.demo.example", "label": null, "plan": "KVM 1", "state": "running", "locked": false, "ip": "203.0.113.21", "ips": [{"type": "IPv4", "address": "203.0.113.21", "ptr": "vps1.demo.example"}, {"type": "IPv6", "address": "2001:db8::1", "ptr": "vps1.demo.example"}], "os": "Ubuntu 24.04 with LAMP Stack", "cpus": 1, "memoryMb": 4096, "diskMb": 51200, "diskUsedMb": 5295, "bandwidthMb": 4096000, "bandwidthUsedMb": 5030, "dataCenterId": 14, "ns1": "192.0.2.53", "ns2": "192.0.2.54", "defaultNs1": "192.0.2.53", "defaultNs2": "192.0.2.54", "expiresAt": "2031-01-13 12:00:00", "firewallId": 7001},
+    {"id": 900002, "hostname": "vps2.demo.example", "label": "Homologação", "plan": "KVM 4", "state": "stopped", "locked": false, "ip": "203.0.113.22", "ips": [{"type": "IPv4", "address": "203.0.113.22", "ptr": "vps2.demo.example"}, {"type": "IPv6", "address": "2001:db8::2", "ptr": "vps2.demo.example"}], "os": "Debian 12", "cpus": 4, "memoryMb": 16384, "diskMb": 204800, "diskUsedMb": 81920, "bandwidthMb": 4096000, "bandwidthUsedMb": 5030, "dataCenterId": 14, "ns1": "192.0.2.53", "ns2": "192.0.2.54", "defaultNs1": "192.0.2.53", "defaultNs2": "192.0.2.54", "expiresAt": "2031-01-13 12:00:00", "firewallId": null}
+  ],
+  "vpsDataCenters": {
+    "14": "São Paulo (BR)"
+  },
+  "vpsOverview": {
+    "900001": {"stats": {"firewallRules": 3, "firewallActive": true, "snapshots": 1, "backups": 2}, "backupDays": 7, "malware": false},
+    "900002": {"stats": {"firewallRules": 0, "firewallActive": false, "snapshots": 0, "backups": 4}, "backupDays": 1, "malware": true}
+  },
+  "vpsSshKeys": {
+    "900001": [{"name": "notebook", "key": "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIDemoDemoDemoDemoDemoDemoDemoDemoDemoDemo notebook@demo.example"}]
+  },
+  "firewalls": [
+    {"id": 7001, "name": "Web", "synced": true, "vpsCount": 1, "rules": [{"id": 1, "action": "accept", "protocol": "SSH", "port": "22", "source": "custom", "sourceDetail": "198.51.100.0/24"}, {"id": 2, "action": "accept", "protocol": "HTTP", "port": "80", "source": "any", "sourceDetail": "any"}, {"id": 3, "action": "accept", "protocol": "HTTPS", "port": "443", "source": "any", "sourceDetail": "any"}]}
   ]
 }
