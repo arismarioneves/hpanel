@@ -2,20 +2,36 @@
 
 export const ROOT_SYMBOLS = "-().&@?'#,/;+";
 
+/** Todos os estados que o hPanel conhece. */
 const STATES = {
   running: ['Em execução', 'ok'],
   stopped: ['Parado', 'danger'],
-  starting: ['Iniciando', 'warn'],
   stopping: ['Parando', 'warn'],
-  restarting: ['Reiniciando', 'warn'],
+  starting: ['Iniciando', 'warn'],
+  recreating: ['Recriando', 'warn'],
+  maintenance: ['Em manutenção', 'warn'],
+  initial: ['Aguardando configuração', 'warn'],
+  creating: ['Criando', 'warn'],
   installing: ['Instalando', 'warn'],
   updating: ['Atualizando', 'warn'],
+  transferring: ['Transferindo', 'warn'],
+  restoring: ['Restaurando', 'warn'],
+  recovery: ['Modo de emergência', 'warn'],
   error: ['Com erro', 'danger'],
   suspended: ['Suspenso', 'danger'],
+  destroying: ['Excluindo', 'danger'],
+  destroyed: ['Excluído', 'danger'],
+  deleted: ['Excluído', 'danger'],
 };
 
 /** `[rótulo, tom]` do estado do VPS; estado desconhecido aparece como veio. */
 export const stateLabel = (state) => STATES[state] || [state || 'Desconhecido', 'warn'];
+
+/** Botão de energia: `start` com o VPS parado (ou ligando), senão `restart-stop`; só habilitado em estado final e sem ação em andamento. */
+export const powerButton = ({ state, locked }) => ({
+  kind: state === 'stopped' || state === 'starting' ? 'start' : 'restart-stop',
+  enabled: !locked && (state === 'stopped' || state === 'running'),
+});
 
 /** Requisitos da senha root, na ordem exibida. */
 export const passwordChecks = (p) => [

@@ -811,6 +811,16 @@ final class HostingerSource implements DataSource
         return ['points' => $points, 'memoryTotal' => $memoryTotal, 'uptime' => $uptime];
     }
 
+    public function vpsPower(int $vpsId, string $action): void
+    {
+        $this->vpsMutate('POST', self::vmPath($vpsId) . "/{$action}", null, 'A Hostinger recusou essa ação no servidor.');
+    }
+
+    public function vpsConsoleLink(int $vpsId): string
+    {
+        return self::link($this->json('GET', self::vmPath($vpsId) . '/enable-vnc'), 'url');
+    }
+
     public function vpsSshKeys(int $vpsId): array
     {
         $data = $this->json('GET', self::vmPath($vpsId) . '/ssh-keys')['data'] ?? [];
@@ -1022,9 +1032,9 @@ final class HostingerSource implements DataSource
         throw ApiError::upstream();
     }
 
-    private static function link(array $json): string
+    private static function link(array $json, string $field = 'link'): string
     {
-        $link = $json['data']['link'] ?? null;
+        $link = $json['data'][$field] ?? null;
         if (is_string($link) && str_starts_with($link, 'https://')) {
             return $link;
         }

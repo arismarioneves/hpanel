@@ -331,6 +331,16 @@ final class DemoSource implements DataSource
         return $o;
     }
 
+    public function vpsPower(int $vpsId, string $action): void
+    {
+        throw self::blocked();
+    }
+
+    public function vpsConsoleLink(int $vpsId): string
+    {
+        throw self::blocked();
+    }
+
     public function vpsSshKeys(int $vpsId): array
     {
         return $this->fx['vpsSshKeys'][(string) $vpsId] ?? [];

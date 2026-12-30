@@ -192,6 +192,12 @@ interface DataSource
      */
     public function vpsOverview(int $vpsId): array;
 
+    /** @param 'start'|'stop'|'restart' $action */
+    public function vpsPower(int $vpsId, string $action): void;
+
+    /** Link temporário do console web (terminal do servidor no navegador). */
+    public function vpsConsoleLink(int $vpsId): string;
+
     /** @return list<array{name:?string, key:string}> */
     public function vpsSshKeys(int $vpsId): array;
 

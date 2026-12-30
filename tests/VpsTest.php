@@ -79,6 +79,27 @@ final class VpsTest extends TestCase
         (new HostingerSource($http, 't', ''))->setVpsHostname(1, 'a.example.com');
     }
 
+    public function testConsoleLinkComesFromUrlFieldAndMustBeHttps(): void
+    {
+        $http = new FakeTransport([self::ok(['data' => ['url' => 'https://console.example/1?session_id=x']]), self::ok(['data' => ['url' => 'javascript:alert(1)']])]);
+        $source = new HostingerSource($http, 't', '');
+        self::assertSame('https://console.example/1?session_id=x', $source->vpsConsoleLink(1));
+
+        $this->expectExceptionObject(ApiError::upstream());
+        $source->vpsConsoleLink(1);
+    }
+
+    public function testPowerActionPostsToTheChosenServer(): void
+    {
+        foreach (['start', 'stop', 'restart'] as $action) {
+            $http = new FakeTransport([['status' => 200, 'body' => '{}']]);
+            (new HostingerSource($http, 't', ''))->vpsPower(42, $action);
+
+            self::assertSame('POST', $http->calls[0]['method']);
+            self::assertStringContainsString("/api/vps/v1/virtual-machine/42/{$action}", $http->calls[0]['url']);
+        }
+    }
+
     public function testRootPasswordRules(): void
     {
         self::assertSame('Abcdefgh123;', Validate::rootPassword('Abcdefgh123;'));

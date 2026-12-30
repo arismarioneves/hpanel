@@ -19,7 +19,7 @@ Painel para gerenciar todos os seus sites da Hostinger em um só lugar, sem nave
 - **🔎 Busca Ctrl+K** - Paleta de busca rápida por sites e servidores em toda a conta
 - **🌐 Websites** - Domínios, subdomínios e addons de cada servidor; **Adicionar site** (vazio) com um domínio da conta ou outro domínio
 - **🗂️ Domínios** - Página com todos os domínios da conta: registrados na Hostinger (vencimento, grátis, em transferência) e os que têm site, com o servidor de cada um; filtros "Sem site", "Registrados fora" e "Vencendo"
-- **🖥️ VPS** - Página com os servidores virtuais da conta e, em cada um: visão geral (CPU, memória, disco, tráfego, detalhes do servidor e do plano), configurações (senha root, nome do host, resolvedores DNS, redefinir firewall/SSH, limpar logs), endereços IP (somente leitura), chaves SSH e firewall
+- **🖥️ VPS** - Página com os servidores virtuais da conta e, em cada um: iniciar, parar, reiniciar, console web, visão geral (CPU, memória, disco, tráfego, detalhes do servidor e do plano), configurações (senha root, nome do host, resolvedores DNS, redefinir firewall/SSH, limpar logs), endereços IP (somente leitura), chaves SSH e firewall
 - **📁 Gerenciador de Arquivos** - Link direto para cada domínio ou para a raiz da conta (botão no topo do servidor)
 - **🗄️ Bancos de dados** - Aba **Bancos** com todos os bancos da conta e o site vinculado a cada um; na linha de cada site, os bancos dele. Criar (banco + usuário vinculados a um site), trocar senha, permissões, trocar o site vinculado, reparar, excluir e phpMyAdmin
 - **🌍 MySQL remoto** - Na aba **Bancos**: liberar e remover IPs (ou qualquer host) para conectar no MySQL de fora da Hostinger
@@ -348,7 +348,7 @@ O dashboard usa APIs internas do hPanel (não oficiais):
 - `/api/vps/v1/virtual-machine` - VPS da conta; `/{id}/overview-stats`, `/{id}/schedule` e `/{id}/monarx/check` completam a visão geral
 - `/api/vps/v2/virtual-machine/{id}/metrics/daily` - CPU, memória, tráfego e uptime do VPS nas últimas 24 h
 - `/api/vps/v1/data-centers` - Cidade do servidor
-- `/api/vps/v1/virtual-machine/{id}/…` - PATCH `reset-root-password`, `set-hostname`, `set-nameservers`; POST `reset-firewall`, `reset-ssh`, `disk-cleanup`
+- `/api/vps/v1/virtual-machine/{id}/…` - PATCH `reset-root-password`, `set-hostname`, `set-nameservers`; POST `start`, `stop`, `restart`, `reset-firewall`, `reset-ssh`, `disk-cleanup`; GET `enable-vnc` devolve o link temporário do console web
 - `/api/vps/v1/virtual-machine/{id}/ssh-keys` - Chaves SSH do VPS (GET; POST/DELETE com `keys`)
 - `/api/vps/v1/firewall` - Firewalls da conta (GET/POST; `/{id}` PATCH/DELETE; `/{id}/rules` POST; `/{id}/rules/{ruleId}` PATCH/DELETE)
 - `/api/vps/v1/virtual-machine/{id}/firewall/{firewallId}/{activate|deactivate|sync}` - Firewall num VPS (POST)
@@ -356,7 +356,7 @@ O dashboard usa APIs internas do hPanel (não oficiais):
 ### Limitações
 
 - As APIs podem mudar sem aviso (são internas)
-- VPS: reiniciar, console web, sistema operacional, backups, modo de emergência e registros PTR continuam no hPanel. A data de validade só aparece quando a API a informa atualizada
+- VPS: sistema operacional, backups, modo de emergência e registros PTR continuam no hPanel. A data de validade só aparece quando a API a informa atualizada
 - Tokens JWT expiram após ~1 hora (mitigado pela renovação manual/automática)
 - Se o token expirar de vez sem renovar, é preciso recolar o JWT via login
 - A extensão é instalada em modo desenvolvedor (não está na Chrome Web Store) e não se atualiza sozinha: baixe o .zip de novo após atualizar o painel (trocar de conta compartilhada exige a versão 1.1.0 ou superior)

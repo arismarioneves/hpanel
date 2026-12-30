@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { allowsSsh, futureDate, generatePassword, validPassword } from '../../assets/js/vps-view.js';
+import { allowsSsh, futureDate, generatePassword, powerButton, validPassword } from '../../assets/js/vps-view.js';
 
 const rule = (protocol, port = '22', action = 'accept') => ({ protocol, port, action });
 
@@ -19,4 +19,11 @@ test('data de validade já vencida não é exibida', () => {
   const now = Date.parse('2026-12-30T12:00:00');
   assert.equal(futureDate('2026-12-13 19:00:22', now), null);
   assert.ok(futureDate('2027-01-13 19:00:22', now));
+});
+
+test('botão de energia vira Iniciar com o VPS parado e trava durante transições', () => {
+  assert.deepEqual(powerButton({ state: 'running', locked: false }), { kind: 'restart-stop', enabled: true });
+  assert.deepEqual(powerButton({ state: 'stopped', locked: false }), { kind: 'start', enabled: true });
+  assert.equal(powerButton({ state: 'stopped', locked: true }).enabled, false);
+  for (const state of ['starting', 'stopping', 'suspended', 'recovery']) assert.equal(powerButton({ state, locked: false }).enabled, false);
 });

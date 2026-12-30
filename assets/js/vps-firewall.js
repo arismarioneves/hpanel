@@ -30,16 +30,36 @@ export function renderFirewall(p, { vps }) {
     return Boolean(next);
   };
 
-  const nameModal = (title, value, body, success) => {
-    const input = h('input', { class: 'input', type: 'text', value, maxlength: '64', 'aria-label': 'Nome do firewall', required: true });
-    const submit = h('button', { type: 'submit', class: 'btn btn-primary' }, 'Salvar');
-    const form = h('form', { class: 'form' }, input, h('div', { class: 'modal-actions' }, submit));
+  /** Criar (sem `fw`) ou renomear um firewall. */
+  const nameModal = (fw = null) => {
+    const input = h('input', {
+      class: 'input', id: 'firewallName', type: 'text', value: fw?.name || '', maxlength: '64',
+      placeholder: 'Nome do firewall', autocomplete: 'off', 'aria-describedby': 'firewallNameHint',
+    });
+    const submit = h('button', { type: 'submit', class: 'btn btn-primary' }, fw ? 'Salvar' : 'Criar');
+    const cancel = h('button', { type: 'button', class: 'btn btn-ghost' }, 'Cancelar');
+    const sync = () => { submit.disabled = !input.value.trim(); };
+    input.addEventListener('input', sync);
+    sync();
+    const form = h('form', { class: 'form' },
+      fw ? null : h('p', { class: 'muted' }, 'Em seguida, você adicionará as regras. Depois, poderá ativar o firewall em qualquer VPS da sua conta.'),
+      h('div', {},
+        h('label', { class: 'label', for: 'firewallName' }, 'Nome'),
+        input,
+        h('p', { class: 'hint', id: 'firewallNameHint' }, 'Use um nome que indique o que ele permite, como "Servidor Web" ou "Somente SSH".')),
+      h('div', { class: 'modal-actions' }, cancel, submit));
     openModal({
-      title, content: form,
-      onOpen: (close) => form.addEventListener('submit', async (event) => {
-        event.preventDefault();
-        if (await run(submit, { ...body, name: input.value.trim() }, success)) close(true);
-      }),
+      title: fw ? 'Renomear firewall' : 'Criar firewall', content: form,
+      onOpen: (close) => {
+        input.focus();
+        cancel.addEventListener('click', () => close(null));
+        form.addEventListener('submit', async (event) => {
+          event.preventDefault();
+          const name = input.value.trim();
+          const body = fw ? { action: 'rename', firewallId: fw.id, name } : { action: 'create', name };
+          if (await run(submit, body, fw ? 'Firewall renomeado.' : 'Firewall criado. Agora adicione as regras.')) close(true);
+        });
+      },
     });
   };
 
@@ -112,7 +132,7 @@ export function renderFirewall(p, { vps }) {
               }),
             ]
             : button('Ativar neste VPS', (b) => activate(b, fw)),
-          iconButton('settings', 'Renomear', () => nameModal('Renomear firewall', fw.name, { action: 'rename', firewallId: fw.id }, 'Firewall renomeado.')),
+          iconButton('settings', 'Renomear', () => nameModal(fw)),
           iconButton('trash', 'Excluir firewall', async () => {
             const scope = fw.vpsCount > 0 ? ` Ele está em uso em ${fw.vpsCount} VPS.` : '';
             if (await confirmDialog('Excluir firewall', `"${fw.name}" e suas regras serão excluídos da conta.${scope}`, 'Excluir', 'danger')) {
@@ -142,7 +162,7 @@ export function renderFirewall(p, { vps }) {
         h('p', { class: 'muted small' }, 'Os firewalls são da conta: uma mudança vale para todos os VPS que usam o mesmo firewall.'),
         h('button', {
           type: 'button', class: 'btn btn-primary btn-sm',
-          on: { click: () => nameModal('Criar firewall', '', { action: 'create' }, 'Firewall criado.') },
+          on: { click: () => nameModal() },
         }, icon('plus'), 'Criar firewall')),
       ...(data.firewalls.length
         ? data.firewalls.map(card)
